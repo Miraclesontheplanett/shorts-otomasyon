@@ -1,0 +1,76 @@
+name: muzik
+on: workflow_dispatch
+permissions:
+  contents: read
+  actions: read
+jobs:
+  muzik:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Son biten videoyu al
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ID=$(gh run list --workflow video.yml --status success --limit 1 --json databaseId -q '.[0].databaseId')
+          test -n "$ID" || { echo "Once video calismasi yesil olmali"; exit 1; }
+          gh run download "$ID" -n deneme-video
+      - name: Muzik uret ve ekle
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q numpy
+          cat > muzik.py <<'PY'
+          import numpy as np, subprocess, wave
+          SR, DUR = 44100, 69.29
+          out = np.zeros(int(SR*DUR))
+          def hz(m): return 440*2**((m-69)/12)
+          def ekle(t0, x):
+              i = int(t0*SR); n = min(len(x), len(out)-i)
+              if n > 0: out[i:i+n] += x[:n]
+          def ton(m, d, vol, atak, birak):
+              t = np.arange(int(d*SR))/SR
+              x = sum(np.sin(2*np.pi*hz(m)*k*t*dt)/k**2 for k in (1, 2, 3) for dt in (0.998, 1.002))
+              return x*vol*np.minimum(1, t/atak)*np.minimum(1, (d-t)/birak)
+          def vur(m, vol, d=0.5):
+              t = np.arange(int(d*SR))/SR
+              return vol*np.sin(2*np.pi*hz(m)*t)*np.exp(-t*9)*np.minimum(1, t/0.005)
+          def bolum(a, b, akorlar, uzun, vol):
+              t, i = a, 0
+              while t < b:
+                  d = min(uzun, b-t)
+                  for m in akorlar[i % len(akorlar)]: ekle(t, ton(m, d+0.6, vol, 0.8, 0.8))
+                  t += uzun; i += 1
+          Am, F, C, G, E = (45,57,60,64), (41,57,60,65), (48,55,60,64), (43,55,59,62), (40,56,59,64)
+          bolum(0, 14.2, [Am, F], 3.6, 0.030)            # merak
+          bolum(14.2, 35.3, [Am, F, C, G], 3.5, 0.028)   # hikaye
+          bolum(35.3, 38.7, [Am], 3.4, 0.022)            # kimse almiyor
+          bolum(38.7, 43.9, [F, E], 2.6, 0.034)          # gerilim
+          bolum(49.2, 59.8, [C, G, Am, F], 2.65, 0.036)  # rahatlama
+          bolum(59.8, DUR, [F, G, C], 3.2, 0.030)
+          def nabiz(a, b, aralik, m, v0, v1):
+              t = a
+              while t < b:
+                  ekle(t, vur(m, v0 + (v1-v0)*(t-a)/(b-a))); t += aralik
+          nabiz(14.2, 35.3, 0.75, 57, 0.05, 0.08)
+          nabiz(38.7, 42.2, 0.5, 45, 0.08, 0.16)
+          nabiz(42.2, 43.9, 0.25, 45, 0.16, 0.24)        # ip kopmadan once hizlanir
+          ekle(44.1, vur(28, 0.5, 1.8))                  # kopma ani
+          ekle(49.2, vur(36, 0.4, 1.5))                  # platform durur
+          for i, m in enumerate((72, 76, 79, 84)): ekle(49.3 + i*0.18, vur(m, 0.09, 1.2))
+          out *= np.minimum(1, (DUR - np.arange(len(out))/SR)/2.0)
+          out /= max(1.0, np.abs(out).max()/0.8)
+          with wave.open("muzik.wav", "wb") as w:
+              w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR)
+              w.writeframes((out*32767).astype(np.int16).tobytes())
+          subprocess.run(["ffmpeg", "-y", "-i", "deneme.mp4", "-i", "muzik.wav", "-filter_complex",
+              "[0:a]aresample=48000,asplit=2[ses][anahtar];[1:a]aresample=48000,volume=0.8[m];"
+              "[m][anahtar]sidechaincompress=threshold=0.03:ratio=4:attack=20:release=400[kisik];"
+              "[ses][kisik]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]",
+              "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "muzikli.mp4"], check=True)
+          PY
+          python3 muzik.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: muzikli-video
+          path: muzikli.mp4
