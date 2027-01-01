@@ -1,0 +1,28 @@
+name: render
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  gorsel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Kurulum
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libgl1 libegl1
+          pip install -q bpy==5.3.1
+      - name: Insan modelini indir
+        run: |
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/microsoft/Microsoft-Rocketbox rb
+          git -C rb sparse-checkout set Assets/Avatars/Adults/Male_Adult_01
+      - name: Gorseli ciz
+        run: python render.py rb/Assets/Avatars/Adults/Male_Adult_01
+      - uses: actions/upload-artifact@v6
+        with:
+          name: gorsel
+          path: gorsel.png
