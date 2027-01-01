@@ -7,7 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Uc farkli sesle hikayeyi okut
+      - name: Uzun hikayeyi Achird sesiyle okut
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
@@ -15,21 +15,21 @@ jobs:
           import base64, json, os, time, urllib.request, urllib.error
 
           STORY = (
-              "It's eighteen fifty-four, in New York. A man stands on a platform, high above a nervous crowd. "
-              "Then he gives a very strange order. <short pause> Cut the rope. "
-              "The axe swings. The rope snaps. People gasp. "
-              "But the platform drops just a few inches... and stops. "
-              "The man was Elisha Otis, and his secret was a simple spring. "
-              "While the rope pulled tight, the spring stayed bent. When the rope broke, "
-              "it sprang open and caught on metal teeth on both sides. "
-              "Today's elevators still carry that idea. They hang from several cables, "
-              "and if the elevator ever moves too fast, safety brakes grip the rails. "
-              "So the next time those doors close... remember the man who had his own rope cut."
+              'New York, eighteen fifty-four. A man stands on a platform, high above a nervous crowd. Then he gives a very strange order. <short pause> Cut the rope. '
+              'But wait. Why would anyone do that? '
+              'Two years earlier, Elisha Otis was working at a bed factory. Heavy machines had to go upstairs, but nobody trusted the lift. If the rope broke, everything fell. '
+              'So Otis tried something simple: an old wagon spring. While the rope pulled tight, the spring stayed bent. The moment the rope let go, it snapped open and caught on metal teeth. '
+              'It worked. But almost nobody was buying. '
+              "So he took it to the World's Fair, and climbed on himself. "
+              'The axe swings. The rope snaps. People gasp. The platform drops just a few inches... <short pause> and stops. '
+              'After that, the orders poured in. In eighteen fifty-seven, a New York store got his first passenger elevator. And slowly, cities began to grow upward. '
+              "Today's elevators hang from several cables, with safety brakes that grip the rails. "
+              'So the next time those doors close... remember the man who had his own rope cut. '
           )
           STYLE = ("warm, sincere storyteller talking to one friend; natural and relaxed, "
                    "quiet suspense before the rope is cut, gentle smile at the end")
 
-          for voice in ("Sulafat", "Achird", "Algieba"):
+          for voice in ("Achird",):
               body = {
                   "model": "gemini-3.8-flash-tts",
                   "input": [{"type": "user_input", "content": [{
@@ -53,7 +53,6 @@ jobs:
               with open(f"{voice}.wav", "wb") as f:
                   f.write(base64.b64decode(audio[0]))
               print("Hazir:", voice, flush=True)
-              time.sleep(30)
           PY
           python3 ses.py
       - uses: actions/upload-artifact@v6
