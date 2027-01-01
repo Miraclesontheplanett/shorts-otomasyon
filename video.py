@@ -1,198 +1,685 @@
-"""15 sn deneme. Kullanim:
-  python video.py ses
-  python video.py ciz <Male_Adult_01> <parca> <parca_sayisi>
+"""Fizzlemind - The man who had his own rope cut (Elisha Otis, 1854).
+  python video.py ciz <Avatars klasoru> <parca> <parca_sayisi>
   python video.py montaj
-Kaynaklar: science.howstuffworks.com/science-vs-myth/everyday-myths/question730.htm
-           tkelevator.com/us-en/company/insights/fear-of-elevators.html"""
-import sys, os, json, math, random, subprocess
+Karakterler: Microsoft Rocketbox (MIT License, Copyright (c) Microsoft Corporation).
+Kaynaklar: asme.org/topics-resources/content/elisha-graves-otis
+           time.com/4700084/elevator-patent-history-otis-safety
+           scientificamerican.com/blog/anecdotes-from-the-archive/hold-the-elevator-how-otis-s-early-systems-worked/"""
+import sys, os, glob, math, random, subprocess
 
-FPS = 15
-LINES = ["What happens if your elevator cable snaps?",
-         "Most have four to eight cables, and often just one can hold the car.",
-         "But even if they all broke, safety brakes would grab the guide rails.",
-         "So the car stops, long before the bottom."]
-
-def ses():
-    import numpy as np, soundfile as sf
-    from kokoro_onnx import Kokoro
-    k = Kokoro("kokoro-v1.0.onnx", "voices-v1.0.bin")
-    parts, durs = [], []
-    for t in LINES:
-        a, sr = k.create(t, voice="am_michael", speed=1.08, lang="en-us")
-        a = np.concatenate([a, np.zeros(int(sr*0.2), a.dtype)])
-        parts.append(a); durs.append(len(a)/sr)
-    sf.write("ses.wav", np.concatenate(parts), sr)
-    json.dump(durs, open("sure.json", "w"))
-    print("Toplam sure:", round(sum(durs), 1))
+FPS = 12
+AUDIO = "Achird.wav"
+DUR = 69.29
+# kelime@saniye (kayittan olculdu). | = altyazi parcasi biter
+TEXT = """New@0 York,@.2 1854.@.76| A@2.4 man@2.64 stands@3| on@3.52 a@3.68 platform,@3.88| high@4.56 above@4.84
+a@5.28| nervous@5.44 crowd.@6.04| Then@6.76 he@7.2 gives@7.52| a@7.92 very@8.16 strange@8.52| order.@9.12|
+Cut@9.84 the@10.36 rope.@10.6| But@11.32 wait.@11.76| Why@12.32 would@12.68| anyone@12.96 do@13.56 that?@13.84|
+Two@14.28 years@14.72 earlier,@15.08| Elisha@15.6 Otis@16.16| was@16.6 working@16.8| at@17.08 a@17.2 bed@17.32 factory.@17.6|
+Heavy@18.28 machines@18.68| had@19.24 to@19.4 go@19.52 upstairs,@19.72| but@20.36 nobody@20.6| trusted@21.16 the@21.64 lift.@21.76|
+If@22.24 the@22.44 rope@22.64 broke,@23| everything@23.48 fell.@24.16| So@24.68 Otis@25.12 tried@25.64| something@26 simple:@26.32|
+an@26.92 old@27.12| wagon@27.44 spring.@27.92| While@28.44 the@28.72 rope@28.92| pulled@29.2 tight,@29.52|
+the@29.84 spring@30 stayed@30.4 bent.@30.72| The@31.12 moment@31.32| the@31.68 rope@31.84 let@32.12 go,@32.4|
+it@32.68 snapped@32.88 open@33.44| and@33.72 caught@33.88| on@34.2 metal@34.36 teeth.@34.76| It@35.4 worked.@35.8|
+But@36.36 almost@36.8 nobody@37.32| was@37.96 buying.@38.2| So@38.72 he@39.04 took@39.32 it@39.52|
+to@39.68 the@39.8 World's@39.92 Fair,@40.24| and@40.6 climbed@40.8| on@41.28 himself.@41.56| The@42.2 axe@42.48 swings.@42.88|
+The@43.52 rope@43.76 snaps.@44.12| People@45 gasp.@45.44| The@46.08 platform@46.4 drops@47| just@47.52 a@47.72 few@47.84 inches@48.12|
+and@48.84 stops.@49.2| After@50.16 that,@50.68| the@51 orders@51.32 poured@51.84 in.@52.28| In@52.6 1857,@52.8|
+a@54.04 New@54.16 York@54.32 store@54.6| got@54.92 his@55.16 first@55.36| passenger@55.64 elevator.@56.16|
+And@56.88 slowly,@57.12| cities@57.84 began@58.36| to@58.64 grow@58.8 upward.@59.08| Today's@59.8 elevators@60.56|
+hang@61.12 from@61.4| several@61.6 cables,@61.96| with@62.44 safety@62.64 brakes@63.04| that@63.4 grip@63.52 the@63.8 rails.@63.96|
+So@64.52 the@64.8 next@65 time@65.36| those@65.6 doors@65.8 close,@66.28| remember@66.76 the@67.32 man@67.52|
+who@67.84 had@68.04| his@68.2 own@68.4 rope@68.6 cut.@68.96"""
+# (baslangic saniyesi, sahne)
+SHOTS = [(0, "acilis"), (2.4, "platform"), (6.7, "emir"), (11.3, "neden"), (14.28, "fabrika"), (18.28, "yuk"),
+         (22.24, "kopma"), (24.6, "yay"), (31.1, "yayacik"), (35.3, "yalniz"), (38.7, "fuar"), (42.2, "balta"),
+         (45.0, "saskin"), (46.05, "durdu"), (50.1, "siparis"), (52.6, "magaza"), (56.85, "sehir"),
+         (59.75, "halat"), (62.4, "fren"), (64.5, "kapi"), (66.7, "final")]
 
 def montaj():
-    durs = json.load(open("sure.json"))
+    chunks, cur = [], []
+    for tok in TEXT.split():
+        end = tok.endswith("|"); w, t = tok.rstrip("|").rsplit("@", 1)
+        cur.append((w, float(t)))
+        if end: chunks.append(cur); cur = []
+    if cur: chunks.append(cur)
     def ts(s): return f"0:{int(s//60):02d}:{s%60:05.2f}"
-    ev, t0 = [], 0.0
-    for text, d in zip(LINES, durs):
-        w = text.split()
-        chunks = [" ".join(w[i:i+3]) for i in range(0, len(w), 3)]
-        total, t = sum(map(len, chunks)), t0
-        for c in chunks:
-            e = t + (d - 0.2)*len(c)/total
-            ev.append(f"Dialogue: 0,{ts(t)},{ts(e)},A,,0,0,0,,{c.upper()}")
-            t = e
-        t0 += d
+    ev = []
+    for i, c in enumerate(chunks):
+        a = c[0][1]
+        nxt = chunks[i+1][0][1] if i+1 < len(chunks) else DUR
+        ev.append(f"Dialogue: 0,{ts(a)},{ts(min(nxt, c[-1][1]+0.9))},A,,0,0,0,,{' '.join(w for w, _ in c).upper()}")
     open("alt.ass", "w").write(
         "[Script Info]\nScriptType: v4.00+\nPlayResX: 720\nPlayResY: 1280\n\n[V4+ Styles]\n"
         "Format: Name,Fontname,Fontsize,PrimaryColour,OutlineColour,Bold,BorderStyle,Outline,Alignment,MarginL,MarginR,MarginV\n"
-        "Style: A,DejaVu Sans,54,&H0040D1FF,&H00000000,-1,1,5,2,40,40,260\n\n[Events]\n"
+        "Style: A,DejaVu Sans,52,&H0040D1FF,&H00000000,-1,1,5,2,40,40,270\n\n[Events]\n"
         "Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text\n" + "\n".join(ev))
-    subprocess.run(["ffmpeg", "-y", "-framerate", str(FPS), "-i", "kareler/f%04d.png", "-i", "ses.wav",
-        "-vf", "ass=alt.ass", "-r", "30", "-c:v", "libx264", "-crf", "19", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "160k", "-shortest", "deneme.mp4"], check=True)
+    subprocess.run(["ffmpeg", "-y", "-framerate", str(FPS), "-i", "kareler/f%04d.png", "-i", AUDIO,
+        "-vf", "ass=alt.ass", "-r", "24", "-c:v", "libx264", "-crf", "19", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-shortest", "deneme.mp4"], check=True)
 
-def ciz(asset, part, n):
-    src = open("render.py").read().split("sc.render.filepath")[0]
-    g = {"__name__": "sahne"}
-    sys.argv = ["render.py", asset]
-    exec(compile(src, "render.py", "exec"), g)
-    bpy, Vector, sc, cam, box, tube, mat = (g[x] for x in ("bpy", "Vector", "sc", "cam", "box", "tube", "mat"))
-    H, cable, dark, meshes = g["H"], g["cable"], g["dark"], g["meshes"]
-    sc.render.resolution_x, sc.render.resolution_y = 720, 1280
-    sc.render.resolution_percentage = int(os.environ.get("PCT", "100"))
-    sc.cycles.samples = int(os.environ.get("SAMPLES", "24"))
-    sc.render.use_persistent_data = True
+# ---------------- sahne yardimcilari ----------------
+def ciz(avatars, part, n):
+    import bpy
+    from mathutils import Vector, Matrix
+    V = Vector
+    S = {}
+    M = {}
 
-    # Iki halat daha (toplam 5)
-    strands = [o for o in sc.collection.objects if o.type == "CURVE" and o.data.materials[0] == cable]
-    for o in list(strands[6:12]):                    # ortadaki halat
-        for dx in (-0.28, 0.28):
-            c = o.copy(); c.data = o.data.copy(); sc.collection.objects.link(c)
-            for p in c.data.splines[0].points: p.co.x += dx
-            strands.append(c)
-    for x in (-0.28, 0.28): box(x, 0, H + 0.19, 0.06, 0.06, 0.12, dark)
+    def mat(name, color, metal=0.0, rough=0.5, bump=0.0, scale=8, emit=0.0, var=0.0):
+        if name in M: return M[name]
+        m = bpy.data.materials.new(name); m.use_nodes = True
+        nt = m.node_tree; b = nt.nodes["Principled BSDF"]
+        b.inputs["Base Color"].default_value = (*color, 1)
+        b.inputs["Metallic"].default_value = metal; b.inputs["Roughness"].default_value = rough
+        if emit:
+            b.inputs["Emission Color"].default_value = (*color, 1); b.inputs["Emission Strength"].default_value = emit
+        if bump or var:
+            tc = nt.nodes.new("ShaderNodeTexCoord"); mp = nt.nodes.new("ShaderNodeMapping")
+            mp.inputs["Scale"].default_value = (1, 1, 0.12) if name.startswith("ahsap") else (1, 1, 1)
+            nz = nt.nodes.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = scale; nz.inputs["Detail"].default_value = 8
+            nt.links.new(tc.outputs["Object"], mp.inputs["Vector"]); nt.links.new(mp.outputs["Vector"], nz.inputs["Vector"])
+            if bump:
+                bp = nt.nodes.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = bump; bp.inputs["Distance"].default_value = 0.05
+                nt.links.new(nz.outputs["Fac"], bp.inputs["Height"]); nt.links.new(bp.outputs["Normal"], b.inputs["Normal"])
+            if var:
+                rp = nt.nodes.new("ShaderNodeValToRGB"); e = rp.color_ramp.elements
+                e[0].position, e[1].position = 0.35, 0.65
+                e[0].color = (*[c*(1-var) for c in color], 1); e[1].color = (*[min(1, c*(1+var)) for c in color], 1)
+                nt.links.new(nz.outputs["Fac"], rp.inputs["Fac"]); nt.links.new(rp.outputs["Color"], b.inputs["Base Color"])
+        M[name] = m
+        return m
 
-    # Kopma: her telin ust parcasi ayri nesne
-    SNAP = 3.35
-    z0 = H + 0.14
-    frac = (SNAP - z0)/(699*0.006)
-    lower = []
-    for o in strands:
-        up = o.copy(); up.data = o.data.copy(); sc.collection.objects.link(up)
-        up.data.bevel_factor_start = frac
-        o.data.bevel_factor_end = frac
-        lower.append((o, up, [tuple(p.co) for p in o.data.splines[0].points]))
+    wood = lambda: mat("ahsap", (0.22, 0.10, 0.035), rough=0.45, bump=0.2, scale=22, var=0.5)
+    wood2 = lambda: mat("ahsap2", (0.09, 0.04, 0.016), rough=0.4, bump=0.15, scale=18, var=0.4)
+    iron = lambda: mat("demir", (0.06, 0.065, 0.07), 1.0, 0.42, bump=0.1, scale=30)
+    steel = lambda: mat("celik", (0.55, 0.56, 0.58), 1.0, 0.3, bump=0.04, scale=60)
+    brass = lambda: mat("pirinc", (0.75, 0.52, 0.18), 1.0, 0.28)
+    hemp = lambda: mat("kendir", (0.40, 0.27, 0.11), rough=0.85, bump=0.5, scale=90)
+    stone = lambda: mat("beton", (0.17, 0.165, 0.155), rough=0.9, bump=0.6, scale=5)
+    black = lambda: mat("siyah", (0.012, 0.012, 0.014), rough=0.5)
 
-    spark = mat("spark", (1.0, 0.55, 0.12), emit=25)
-    rnd = random.Random(4)
-    sparks = []
-    for i in range(45):
-        v = Vector((rnd.uniform(-1, 1), rnd.uniform(-0.8, 0.3), rnd.uniform(-0.4, 1.2)))
-        o = tube([(0, 0, 0), tuple(v*0.035)], 0.004, spark)
-        sparks.append((o, v, Vector((rnd.choice((-0.28, -0.14, 0, 0.14, 0.28)), 0, SNAP))))
+    def sc(): return bpy.context.scene
 
-    # Emniyet freni (sol ray, kabinin altinda)
-    red = mat("brake", (0.55, 0.06, 0.03), 0.6, 0.35)
-    BZ = -0.33
-    wedges = [(box(-1.09 + s*0.11, 0.055, BZ, 0.065, 0.06, 0.2, red, 0.012), s) for s in (-1, 1)]
-    box(-0.90, 0.06, BZ, 0.13, 0.16, 0.28, dark)
-    box(-0.93, 0.06, -0.19, 0.08, 0.14, 0.07, dark)
+    def obj(name, data):
+        o = bpy.data.objects.new(name, data); sc().collection.objects.link(o); return o
 
-    # Kayan arka plan (dusus hissi)
-    back = []
-    for o in list(sc.collection.objects):
-        if o.type != "MESH" or not o.data.materials or o.data.materials[0] != dark: continue
-        x, y, z = o.location
-        if abs(x) > 1.2: back.append((o, z, 1.8))
-        elif y > 1.2:
-            o.hide_render = True
-    for i in range(-3, 6):
-        back.append((box(0, 1.23, i*1.3, 3.4, 0.06, 0.08, dark), i*1.3, 1.3))
+    def box(c, s, m, bevel=0.008, rot=None):
+        x, y, z = (v/2 for v in s)
+        v = [(i*x, j*y, k*z) for i in (-1, 1) for j in (-1, 1) for k in (-1, 1)]
+        f = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+        me = bpy.data.meshes.new("k"); me.from_pydata(v, [], f); me.materials.append(m)
+        o = obj("k", me); o.location = c
+        if rot: o.rotation_euler = rot
+        if bevel:
+            md = o.modifiers.new("b", "BEVEL"); md.width = bevel; md.segments = 2
+        return o
 
-    roots = [o for o in sc.collection.objects if o.parent is None and (o.type == "ARMATURE" or o in meshes)]
-    base = [o.location.copy() for o in roots]
+    def tube(pts, r, m):
+        cu = bpy.data.curves.new("c", "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = r; cu.bevel_resolution = 2
+        sp = cu.splines.new("POLY"); sp.points.add(len(pts) - 1)
+        for p, co in zip(sp.points, pts): p.co = (*co, 1)
+        cu.use_fill_caps = True; cu.materials.append(m)
+        return obj("c", cu)
 
-    def face(**v):
-        for me in meshes:
-            if not me.data.shape_keys: continue
-            for kb in me.data.shape_keys.key_blocks:
-                low = kb.name.lower()
-                if not low.startswith("ak_"): continue
-                for key, val in v.items():
-                    if key in low: kb.value = val
+    def setpts(o, pts):
+        for p, co in zip(o.data.splines[0].points, pts): p.co = (*co, 1)
 
-    extra = bpy.data.lights.new("f", "AREA"); extra.size = 0.5; extra.energy = 0
-    ex = bpy.data.objects.new("f", extra); sc.collection.objects.link(ex)
-    ex.location = (-0.5, -0.8, 0.1); g["look"](ex, (-1.09, 0.06, BZ))
+    def rope(x, y, z0, z1, r=0.014, m=None, turns=11):
+        """Bukumlu 3 telli halat; z0 alt, z1 ust."""
+        out, N = [], max(8, int((z1 - z0)*90))
+        for k in range(3):
+            pts = []
+            for i in range(N + 1):
+                z = z0 + (z1 - z0)*i/N; a = z*turns*2*math.pi/1.5 + k*2*math.pi/3
+                pts.append((x + r*0.6*math.cos(a), y + r*0.6*math.sin(a), z))
+            out.append(tube(pts, r*0.62, m or hemp()))
+        return out
 
-    def shoot(pos, target, lens, fstop=2.0):
-        cam.location = pos; g["look"](cam, target); cam.data.lens = lens
-        cam.data.dof.focus_distance = (Vector(target) - Vector(pos)).length
-        cam.data.dof.aperture_fstop = fstop
+    def group(objs, name="g"):
+        e = obj(name, None)
+        for o in objs:
+            if o.parent is None: o.parent = e
+        return e
+
+    def look(o, target):
+        o.rotation_euler = (V(target) - o.location).to_track_quat("-Z", "Y").to_euler()
+
+    def area(loc, energy, size, color, target=(0, 0, 1.2)):
+        l = bpy.data.lights.new("a", "AREA"); l.energy = energy; l.size = size; l.color = color
+        o = obj("a", l); o.location = loc; look(o, target); return o
+
+    def shoot(pos, target, lens, fstop=2.2):
+        cam = sc().camera; cam.location = pos; look(cam, target); cam.data.lens = lens
+        cam.data.dof.focus_distance = (V(target) - V(pos)).length; cam.data.dof.aperture_fstop = fstop
 
     def lerp(a, b, t): return tuple(a[i] + (b[i] - a[i])*t for i in range(3))
+    def ease(t): t = min(1.0, max(0.0, t)); return t*t*(3 - 2*t)
 
-    durs = json.load(open("sure.json"))
-    starts = [sum(durs[:i]) for i in range(4)]
-    total = int(sum(durs)*FPS)
+    # ---------------- insanlar ----------------
+    POSES = {
+        "dur":    {"L": ((0.16, 0, -1), (0.08, -0.1, -1)), "R": ((0.16, 0, -1), (0.08, -0.1, -1))},
+        "emret":  {"L": ((0.16, 0, -1), (0.08, -0.1, -1)), "R": ((0.5, -0.45, 0.25), (0.2, -0.5, 0.85))},
+        "saskin": {"L": ((0.75, -0.15, -0.62), (0.55, -0.55, 0.45)), "R": ((0.75, -0.15, -0.62), (0.55, -0.55, 0.45))},
+        "korku":  {"L": ((0.25, -0.5, -0.75), (-0.35, -0.35, 0.9)), "R": ((0.25, -0.5, -0.75), (-0.35, -0.35, 0.9))},
+        "is":     {"L": ((0.2, -0.45, -0.85), (-0.1, -1, -0.05)), "R": ((0.2, -0.45, -0.85), (-0.1, -1, -0.05))},
+    }
+
+    def person(name, pose="dur", pos=(0, 0, 0), turn=0.0, hat=False, face=None, height=1.76):
+        folder = glob.glob(os.path.join(avatars, "*", name))[0]
+        before = set(bpy.data.objects)
+        bpy.ops.wm.fbx_import(filepath=os.path.join(folder, "Export", name + "_facial.fbx"))
+        new = [o for o in bpy.data.objects if o not in before]
+        arm = next(o for o in new if o.type == "ARMATURE"); meshes = [o for o in new if o.type == "MESH"]
+        tex = {os.path.basename(p).lower(): p for p in glob.glob(os.path.join(folder, "Textures", "*"))}
+        for me in meshes:
+            for m in me.data.materials:
+                if not m: continue
+                low = m.name.lower()
+                kind = "head" if "head" in low else "opacity" if "opacity" in low else "body"
+                m.use_nodes = True; nt = m.node_tree; nt.nodes.clear()
+                out = nt.nodes.new("ShaderNodeOutputMaterial"); b = nt.nodes.new("ShaderNodeBsdfPrincipled")
+                nt.links.new(b.outputs["BSDF"], out.inputs["Surface"])
+                def img(suffix, noncolor=False):
+                    p = next((v for k, v in tex.items() if k.endswith(f"{kind}_{suffix}.tga")), None)
+                    if not p: return None
+                    t = nt.nodes.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(p, check_existing=True)
+                    if noncolor: t.image.colorspace_settings.name = "Non-Color"
+                    return t
+                c = img("color")
+                if not c: sys.exit(f"Doku bulunamadi: {m.name}")
+                nt.links.new(c.outputs["Color"], b.inputs["Base Color"])
+                if kind == "opacity": nt.links.new(c.outputs["Alpha"], b.inputs["Alpha"])
+                b.inputs["Roughness"].default_value = 0.55
+                t = img("normal", True)
+                if t:
+                    nm = nt.nodes.new("ShaderNodeNormalMap")
+                    nt.links.new(t.outputs["Color"], nm.inputs["Color"]); nt.links.new(nm.outputs["Normal"], b.inputs["Normal"])
+
+        def upd(): bpy.context.view_layer.update()
+        def bone(suf):
+            for pb in arm.pose.bones:
+                if pb.name.lower().endswith(suf.lower()): return pb
+            sys.exit("Kemik yok: " + suf)
+        def aim(a, child, d):
+            upd(); pb = bone(a); mw = arm.matrix_world; head = mw @ pb.head
+            q = (mw @ bone(child).head - head).normalized().rotation_difference(V(d).normalized())
+            T = Matrix.Translation(head)
+            pb.matrix = mw.inverted() @ T @ q.to_matrix().to_4x4() @ T.inverted() @ mw @ pb.matrix
+            upd()
+        upd()
+        mid = (arm.matrix_world @ bone("Pelvis").head).x
+        for side in ("L", "R"):
+            s = 1 if (arm.matrix_world @ bone(f"{side} UpperArm").head).x > mid else -1
+            up, fore = POSES[pose][side]
+            aim(f"{side} UpperArm", f"{side} Forearm", (s*up[0], up[1], up[2]))
+            aim(f"{side} Forearm", f"{side} Hand", (s*fore[0], fore[1], fore[2]))
+            aim(f"{side} Thigh", f"{side} Calf", (s*0.07, -0.02, -1))
+            aim(f"{side} Calf", f"{side} Foot", (s*0.03, 0.04, -1))
+
+        def set_face(**v):
+            for me in meshes:
+                if not me.data.shape_keys: continue
+                for kb in me.data.shape_keys.key_blocks:
+                    low = kb.name.lower()
+                    if low.startswith("ak_"):
+                        kb.value = next((val for k, val in v.items() if k in low), 0.0)
+        set_face(**(face or {}))
+
+        def bounds():
+            upd(); dg = bpy.context.evaluated_depsgraph_get(); pts = []
+            for me in meshes:
+                ev = me.evaluated_get(dg); m = ev.to_mesh()
+                pts += [ev.matrix_world @ v.co for v in m.vertices]; ev.to_mesh_clear()
+            return [V([f(p[i] for p in pts) for i in range(3)]) for f in (min, max)]
+        roots = [o for o in new if o.parent is None]
+        lo, hi = bounds()
+        k = height/(hi.z - lo.z)
+        for o in roots: o.matrix_world = Matrix.Scale(k, 4) @ o.matrix_world
+        lo, hi = bounds()
+        hc = arm.matrix_world @ bone("Head").head
+        shift = Matrix.Translation((-hc.x, -hc.y, -lo.z))
+        for o in roots: o.matrix_world = shift @ o.matrix_world
+        extra = []
+        if hat:
+            top = hi.z - lo.z
+            for r, h, z, m in ((0.17, 0.014, top - 0.025, black()), (0.108, 0.19, top + 0.065, black()),
+                               (0.111, 0.035, top + 0.0, wood2())):
+                extra.append(cyl((0, -0.015, z), r, h, m))
+        upd()
+        root = group(roots + extra, "kisi")
+        root.location = pos; root.rotation_euler.z = turn
+        return {"root": root, "face": set_face, "meshes": meshes, "all": new + extra, "arm": arm}
+
+    def cyl(c, r, h, m, seg=32, rot=None):
+        v = [(r*math.cos(i*2*math.pi/seg), r*math.sin(i*2*math.pi/seg), z) for z in (-h/2, h/2) for i in range(seg)]
+        f = [(i, (i+1) % seg, (i+1) % seg + seg, i + seg) for i in range(seg)]
+        f += [tuple(range(seg))[::-1], tuple(range(seg, 2*seg))]
+        me = bpy.data.meshes.new("s"); me.from_pydata(v, [], f); me.materials.append(m)
+        o = obj("s", me); o.location = c
+        if rot: o.rotation_euler = rot
+        md = o.modifiers.new("b", "BEVEL"); md.width = 0.004; md.limit_method = "ANGLE"
+        return o
+
+    def freeze(p):
+        """Kisiyi sabit aga cevirir (kalabalik icin ucuz kopyalar)."""
+        bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
+        parts = [o for o in p["all"] if o.type == "MESH"]
+        inv = p["root"].matrix_world.inverted()
+        baked = []
+        for o in parts:
+            me = bpy.data.meshes.new_from_object(o.evaluated_get(dg), depsgraph=dg)
+            me.transform(inv @ o.matrix_world); baked.append(me)
+        for o in p["all"] + [p["root"]]: bpy.data.objects.remove(o)
+        return baked
+
+    def place(baked, pos, turn, scale=1.0):
+        e = group([obj("kopya", me) for me in baked], "kalabalik")
+        e.location = pos; e.rotation_euler.z = turn; e.scale = (scale,)*3
+        return e
+
+    def crowd(spots, gasp=False):
+        rnd = random.Random(7)
+        kinds = [("Business_Male_02", True), ("Business_Female_01", False), ("Business_Male_03", True),
+                 ("Business_Female_02", False), ("Business_Male_07", True)]
+        face = dict(jawopen=0.55, eyewide=0.9, browinnerup=0.9) if gasp else {}
+        baked = [freeze(person(nm, "korku" if gasp and i % 2 else "dur", hat=h, face=face)) for i, (nm, h) in enumerate(kinds)]
+        out = []
+        for i, (x, y) in enumerate(spots):
+            turn = math.atan2(x, -y) * -1 + math.pi + rnd.uniform(-0.25, 0.25)   # ortaya bak
+            out.append(place(baked[i % len(baked)], (x, y, 0), turn, rnd.uniform(0.93, 1.04)))
+        return out
+
+    # ---------------- mekanlar ----------------
+    def reset(world=(0.02, 0.022, 0.03)):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        M.clear()
+        s = sc()
+        cam = obj("cam", bpy.data.cameras.new("cam")); s.camera = cam; cam.data.dof.use_dof = True
+        w = bpy.data.worlds.new("w"); s.world = w; w.use_nodes = True
+        w.node_tree.nodes["Background"].inputs["Color"].default_value = (*world, 1)
+        s.render.engine = "CYCLES"
+        s.cycles.samples = int(os.environ.get("SAMPLES", "10")); s.cycles.use_denoising = True
+        s.cycles.max_bounces = 6; s.cycles.caustics_reflective = s.cycles.caustics_refractive = False
+        s.render.resolution_x, s.render.resolution_y = 720, 1280
+        s.render.resolution_percentage = int(os.environ.get("PCT", "100"))
+        s.render.use_persistent_data = True
+
+    def hall():
+        """1854 sergi salonu: demir kolonlar, kemerler, cam tavan."""
+        reset((0.10, 0.13, 0.2))
+        floor = mat("ahsap_zemin", (0.16, 0.085, 0.035), rough=0.4, var=0.4, scale=9)
+        box((0, 2, -0.06), (24, 28, 0.1), floor, 0)
+        for i in range(-24, 25): box((i*0.5, 2, -0.008), (0.006, 28, 0.004), black(), 0)
+        paint = mat("boya", (0.45, 0.33, 0.16), 0.3, 0.4)
+        for y in (3.5, 7.5, 11.5):
+            for x in (-6, -3.4, 3.4, 6):
+                cyl((x, y, 2.8), 0.09, 5.6, paint, 16)
+                box((x, y, 0.15), (0.34, 0.34, 0.3), iron()); box((x, y, 5.6), (0.36, 0.36, 0.14), brass())
+            for x0, x1 in ((-6, -3.4), (-3.4, 3.4), (3.4, 6)):
+                c, r = (x0 + x1)/2, (x1 - x0)/2
+                for dz, rr in ((0, 0.055), (0.28, 0.03)):
+                    tube([(c - r*math.cos(a), y, 5.6 + dz + min(r, 2.0)*math.sin(a)) for a in (i*math.pi/24 for i in range(25))], rr, paint)
+        sky = mat("gok", (0.62, 0.74, 0.95), emit=1.6)
+        box((0, 14.5, 10), (40, 0.1, 22), sky, 0)
+        for i in range(-10, 11): box((i*0.9, 14.4, 5), (0.07, 0.08, 11), iron(), 0)
+        for z in (1.2, 3.4, 5.6, 7.8): box((0, 14.4, z), (24, 0.08, 0.09), iron(), 0)
+        red = mat("kirmizi", (0.45, 0.02, 0.02), rough=0.7); white = mat("beyaz", (0.75, 0.72, 0.65), rough=0.7)
+        blue = mat("mavi", (0.02, 0.05, 0.3), rough=0.7)
+        for y in (3.4, 7.4):
+            for i in range(25):
+                x = -6 + i*0.5
+                box((x, y, 4.55 - 0.35*math.sin(math.pi*((i % 6)/6))), (0.2, 0.02, 0.3), (red, white, blue)[i % 3], 0, (0, math.pi/4, 0))
+        area((-3.5, -3.5, 5.5), 420, 2.5, (1.0, 0.9, 0.75))
+        area((3.5, -2.0, 3.0), 120, 1.5, (0.75, 0.85, 1.0))
+        area((0, 4.5, 6.5), 500, 3, (1.0, 0.95, 0.85))
+        area((-2, 1.8, 4.5), 150, 1, (1.0, 0.75, 0.45), (0, 0, 2.5))
+
+    def hoist(h, rope_top=7.0, otis=True, pose="dur", face=None):
+        """Acik platform + disli raylar + halat. Donus: hareketli grup, halat parcalari, Otis."""
+        for s in (-1, 1):
+            box((s*0.86, 0.15, 2.9), (0.13, 0.17, 5.8), wood2())
+            for i in range(48):
+                box((s*0.775, 0.15, 0.15 + i*0.115), (0.055, 0.09, 0.045), iron(), 0.004, (0, s*0.35, 0))
+        box((0, 0.15, 5.85), (1.95, 0.2, 0.2), wood2()); cyl((0, 0.15, 5.7), 0.14, 0.08, iron(), rot=(math.pi/2, 0, 0))
+        parts = [box((0, 0, -0.06), (1.5, 1.0, 0.12), wood())]
+        for x in (-0.6, -0.2, 0.2, 0.6): parts.append(box((x, 0, 0.002), (0.005, 1.0, 0.004), black(), 0))
+        for s in (-1, 1):
+            parts.append(box((s*0.70, 0.15, 1.08), (0.07, 0.09, 2.16), wood()))
+            parts.append(box((s*0.74, 0.15, -0.06), (0.14, 0.16, 0.09), iron()))
+            parts.append(tube([(s*0.69, 0.15, 0.95), (s*0.69, -0.47, 0.95), (s*0.69, -0.47, 0)], 0.018, iron()))
+        parts.append(box((0, 0.15, 2.17), (1.5, 0.12, 0.12), wood()))
+        for dz in (0.0, 0.03):
+            parts.append(tube([(x/10, 0.07, 2.27 + dz + (x/10)**2*-0.28) for x in range(-7, 8)], 0.012, iron()))
+        g = group(parts, "platform")
+        man = None
+        if otis:
+            man = person("Business_Male_01", pose, hat=True, face=face)
+            man["root"].parent = g; man["root"].location = (0, -0.08, 0.008)
+        g.location.z = h
+        low = rope(0, 0.08, 0, rope_top - h - 2.3)
+        lg = group(low, "halat_alt"); lg.location.z = h + 2.3
+        return g, lg, man
+
+    SPOTS = [(-1.7, -0.7), (1.75, -0.5), (-2.4, 0.5), (2.35, 0.8), (-1.45, 1.4), (1.5, 1.7), (-2.9, -1.6), (2.8, -1.4),
+             (-0.9, 2.3), (0.8, 2.5), (-2.2, 2.6), (2.5, 2.9), (-3.4, 1.4), (3.4, 2.0), (0.0, 3.1), (-1.5, 3.6), (1.7, 3.8)]
+
+    def brickroom():
+        reset((0.03, 0.025, 0.02))
+        m = bpy.data.materials.new("tugla"); m.use_nodes = True; nt = m.node_tree
+        tc = nt.nodes.new("ShaderNodeTexCoord"); mp = nt.nodes.new("ShaderNodeMapping")
+        mp.inputs["Rotation"].default_value = (math.pi/2, 0, 0)
+        br = nt.nodes.new("ShaderNodeTexBrick")
+        br.inputs["Color1"].default_value = (0.20, 0.06, 0.03, 1); br.inputs["Color2"].default_value = (0.11, 0.035, 0.02, 1)
+        br.inputs["Mortar"].default_value = (0.16, 0.13, 0.10, 1); br.inputs["Scale"].default_value = 2.2
+        b = nt.nodes["Principled BSDF"]; b.inputs["Roughness"].default_value = 0.85
+        nt.links.new(tc.outputs["Object"], mp.inputs["Vector"]); nt.links.new(mp.outputs["Vector"], br.inputs["Vector"])
+        nt.links.new(br.outputs["Color"], b.inputs["Base Color"])
+        box((0, 3.0, 3), (12, 0.2, 7), m, 0)
+        box((0, 0, -0.06), (12, 8, 0.1), mat("ahsap_zemin", (0.12, 0.065, 0.028), rough=0.6, var=0.4, scale=7), 0)
+        sun = mat("pencere", (1.0, 0.8, 0.5), emit=3.0)
+        for x in (-2.3, 2.3):
+            box((x, 2.88, 2.4), (1.1, 0.05, 1.7), sun, 0); box((x, 2.83, 2.4), (0.06, 0.05, 1.75), wood2())
+            for z in (1.55, 2.4, 3.25): box((x, 2.83, z), (1.2, 0.07, 0.07), wood2())
+        for x in (-3, 0, 3): box((x, 1.5, 4.6), (0.2, 3.2, 0.24), wood2())
+        for i in range(4):                                   # istiflenmis karyolalar
+            z = 0.12 + i*0.3
+            for s in (-1, 1):
+                box((-2.3 + s*0.55, 2.2, z + 0.15), (0.07, 0.07, 0.4), wood())
+            box((-2.3, 2.2, z + 0.1), (1.2, 0.5, 0.07), wood())
+        area((-3, -2.5, 3.5), 170, 1.5, (1.0, 0.82, 0.6)); area((2.5, 1.8, 3.3), 180, 1.0, (1.0, 0.75, 0.45))
+        area((2.5, -2.5, 1.5), 40, 1.5, (0.6, 0.72, 1.0))
+
+    def bench(x, y):
+        box((x, y, 0.86), (1.1, 0.55, 0.07), wood())
+        for sx in (-0.48, 0.48):
+            for sy in (-0.2, 0.2): box((x + sx, y + sy, 0.42), (0.08, 0.08, 0.84), wood2())
+        tube([(x - 0.3, y - 0.05, 0.93), (x + 0.05, y - 0.05, 0.93)], 0.022, wood2()); box((x + 0.07, y - 0.05, 0.93), (0.07, 0.16, 0.07), iron())
+        tube([(x + 0.2 + 0.1*math.cos(a/6), y + 0.1*math.sin(a/6), 0.91 + a*0.0012) for a in range(120)], 0.009, iron())
+
+    def crate(parent_z):
+        parts = [box((0, 0, 0.42), (0.85, 0.65, 0.72), wood())]
+        for z in (0.1, 0.74): parts.append(box((0, -0.335, z), (0.9, 0.03, 0.09), wood2()))
+        for x in (-0.4, 0.4): parts.append(box((x, -0.335, 0.42), (0.09, 0.03, 0.72), wood2()))
+        return group(parts, "sandik")
+
+    def modern(doors=False):
+        reset()
+        W, D, H = 1.9, 1.5, 2.45
+        floor = mat("zemin", (0.05, 0.045, 0.04), rough=0.35, bump=0.1, scale=30)
+        box((0, 0, -0.08), (W, D, 0.16), steel()); box((0, 0, 0.005), (W - 0.1, D - 0.1, 0.012), floor, 0)
+        box((0, 0, H + 0.07), (W, D, 0.14), steel()); box((0, D/2, H/2), (W, 0.05, H), steel())
+        for s in (-1, 1):
+            box((s*(W/2 - 0.025), 0, H/2), (0.05, D, H), steel())
+            box((s*(W/2 - 0.04), -D/2 + 0.04, H/2), (0.09, 0.08, H), steel())
+            tube([(s*0.86, D/2 - 0.08, 1.0), (s*0.86, -D/2 + 0.25, 1.0)], 0.022, steel())
+        tube([(-0.85, D/2 - 0.09, 1.0), (0.85, D/2 - 0.09, 1.0)], 0.022, steel())
+        box((0, 0, H - 0.005), (0.8, 0.5, 0.01), mat("isik", (1.0, 0.86, 0.65), emit=6), 0)
+        dm = mat("halatc", (0.3, 0.3, 0.32), 1.0, 0.4)
+        for x in (-0.28, -0.14, 0, 0.14, 0.28):
+            rope(x, 0, H + 0.14, 7.5, 0.017, dm, 16); box((x, 0, H + 0.19), (0.06, 0.06, 0.12), iron())
+        box((0, 1.35, 1.5), (4.4, 0.2, 13), stone(), 0)
+        for s in (-1, 1):
+            box((s*1.75, 0.35, 1.5), (0.2, 2.2, 13), stone(), 0)
+            box((s*1.09, 0.1, 1.5), (0.018, 0.14, 13), steel(), 0.003); box((s*1.125, 0.1, 1.5), (0.08, 0.018, 13), steel(), 0.003)
+        area((-2.0, -3.0, 3.2), 140, 1.5, (1.0, 0.93, 0.85)); area((0, -0.35, 2.35), 35, 0.6, (1.0, 0.85, 0.65), (0, 0, 0))
+        area((1.4, 0.9, 4.6), 180, 0.8, (0.55, 0.7, 1.0)); area((1.5, -2.5, 0.2), 30, 1.0, (0.6, 0.75, 1.0))
+        if doors:
+            man = person("Male_Adult_01", face=dict(mouthsmile=0.4))
+            man["root"].location = (0, 0.05, 0.012)
+            ds = []
+            for s in (-1, 1):
+                d = box((s*0.9, -D/2 - 0.03, H/2), (0.9, 0.04, H), steel()); ds.append((d, s))
+            for s in (-1, 1): box((s*1.75, -D/2 - 0.09, H/2), (0.8, 0.06, H + 0.8), stone())
+            box((0, -D/2 - 0.09, H + 0.28), (2.8, 0.06, 0.4), stone())
+            return ds
+
+    # ---------------- cekimler: her biri update(u, t) dondurur ----------------
+    CALM = {}
+    SMILE = dict(mouthsmile=0.6)
+    GASP = dict(jawopen=0.5, eyewide=0.9, browinnerup=0.9)
+
+    def build(name):
+        if name == "acilis":
+            hall(); hoist(2.4); crowd(SPOTS)
+            return lambda u, t: shoot(lerp((2.6, -10.5, 3.6), (1.0, -8.0, 3.0), ease(u)), (0, 0, 2.4), 36, 3.0)
+        if name == "platform":
+            hall(); hoist(2.4); crowd(SPOTS)
+            return lambda u, t: shoot(lerp((-1.5, -5.4, 0.9), (-0.7, -4.6, 1.4), ease(u)), lerp((0, 0, 2.2), (0, 0, 3.4), ease(u)), 38)
+        if name == "emir":
+            hall(); g, lg, man = hoist(2.4, pose="emret")
+            def f(u, t):
+                talking = 3.1 < t < 4.4
+                man["face"](jawopen=0.25*abs(math.sin(t*11)) if talking else 0.0, browdown=0.5 if talking else 0.15)
+                shoot(lerp((0.9, -3.6, 3.7), (0.45, -2.6, 3.95), ease(u)), (0.05, -0.05, 3.85), 55)
+            return f
+        if name == "neden":
+            hall(); g, lg, man = hoist(2.4)
+            man["face"](browinnerup=0.5, mouthsmile=0.35)
+            return lambda u, t: shoot(lerp((-0.5, -2.3, 4.05), (-0.25, -1.45, 4.08), ease(u)), (0, -0.08, 4.04), 55)
+        if name == "fabrika":
+            brickroom(); bench(0.15, -0.35)
+            man = person("Business_Male_01", "is", pos=(0.1, 0.18, 0), face=CALM)
+            def f(u, t):
+                man["root"].rotation_euler.z = 0.06*math.sin(t*2.2)
+                shoot(lerp((1.9, -3.9, 1.9), (0.9, -3.0, 1.7), ease(u)), (0, 0, 1.22), 45)
+            return f
+        if name in ("yuk", "kopma"):
+            brickroom()
+            g, lg, _ = hoist(0.6, otis=False)
+            box((0, -0.1, 2.0), (0.01, 0.01, 0.01), black(), 0)
+            load = crate(0); load.parent = g; load.location = (0, -0.05, 0)
+            man = person("Business_Male_07", "dur" if name == "yuk" else "korku", pos=(-0.98, -0.6, 0), turn=0.5)
+            if name == "yuk":
+                man["face"](browdown=0.6, mouthfrown=0.6)
+                def f(u, t):
+                    z = 0.15 + 0.95*ease(u*1.1)
+                    g.location.z = z; lg.location.z = z + 2.3; lg.scale.z = (7.0 - z - 2.3)/(7.0 - 0.6 - 2.3)
+                    shoot(lerp((1.3, -5.2, 1.4), (0.5, -4.6, 2.0), ease(u)), lerp((-0.2, 0, 1.3), (-0.2, 0, 1.9), ease(u)), 35)
+                return f
+            man["face"](**GASP)
+            g.location.z = 1.5; lg.hide_render = True
+            for o in lg.children: bpy.data.objects.remove(o)
+            top = group(rope(0, 0.08, 4.35, 5.7), "ust"); bot = group(rope(0, 0.08, 3.8, 4.33), "alt")
+            def f(u, t):
+                cut = t > 0.75
+                fall = min(1.5, max(0, t - 0.75)**2*0.9)
+                top.location.z = 0.12*min(1, max(0, t - 0.75)*4); top.location.x = 0.05*math.sin(t*14) if cut else 0
+                bot.location.z = -fall; g.location.z = 1.5 - fall
+                shoot((0.35, -5.6, 2.6), (-0.2, 0, 2.6 - fall*0.4), 36, 2.8)
+            return f
+        if name in ("yay", "yayacik"):
+            reset((0.03, 0.025, 0.02))
+            box((0, 1.1, 0), (6, 0.1, 5), mat("duvar", (0.12, 0.075, 0.045), rough=0.8, bump=0.5, scale=4, var=0.3), 0)
+            for s in (-1, 1):
+                box((s*0.92, 0.05, 0), (0.16, 0.2, 5), wood2())
+                for i in range(-22, 23):
+                    box((s*0.805, 0, i*0.11), (0.09, 0.14, 0.04), iron(), 0.006, (0, s*0.4, 0))
+            beam = box((0, 0.02, -0.34), (1.36, 0.2, 0.17), wood())
+            for x in (-0.5, 0.5):
+                box((x, 0.02, -0.75), (0.1, 0.12, 0.65), wood()); cyl((x, -0.1, -0.34), 0.025, 0.04, brass(), rot=(math.pi/2, 0, 0))
+            box((0, 0.02, -1.1), (1.4, 0.5, 0.12), wood())
+            leaves = [(tube([(0, 0, 0)]*25, 0.017, mat("yaycelik", (0.16, 0.18, 0.22), 1.0, 0.3)), i) for i in range(4)]
+            clamp = box((0, -0.02, 0), (0.15, 0.13, 0.17), iron())
+            pawl = [(box((0, -0.02, 0), (0.11, 0.1, 0.06), mat("uc", (0.55, 0.07, 0.03), 0.7, 0.35), 0.012), s) for s in (-1, 1)]
+            ring = tube([(0.06*math.cos(a/16*2*math.pi), -0.02, 0.06*math.sin(a/16*2*math.pi)) for a in range(17)], 0.017, iron())
+            whole = group(rope(0, -0.02, 0, 2.6, 0.026, turns=7), "ip")
+            area((-2.2, -2.6, 1.8), 110, 1.2, (1.0, 0.86, 0.65), (0, 0, 0)); area((1.8, -1.5, -0.6), 35, 0.8, (0.6, 0.72, 1.0), (0, 0, 0))
+            area((0.8, 0.4, 1.6), 50, 0.6, (1.0, 0.7, 0.4), (0, 0, 0))
+            def shape(b):                                 # b: 1 = gergin/bukuk, 0 = acik
+                half = 0.64 + 0.12*(1 - b)
+                arch = 0.36*b + 0.04*(1 - b)
+                for o, i in leaves:
+                    k = 1 - i*0.17
+                    setpts(o, [(half*k*x, -0.02, -0.19 + i*0.036 + arch*(1 - (x*k)**2)) for x in (j/12 - 1 for j in range(25))])
+                top = -0.19 + arch + 0.055
+                clamp.location.z = top - 0.02; ring.location.z = top + 0.11
+                for o, s in pawl: o.location = (s*(half + 0.015), -0.02, -0.19 + arch*(1 - 1.0))
+                return top + 0.17
+            if name == "yay":
+                def f(u, t):
+                    b = ease((t - 3.6)/1.6)
+                    z = shape(b); whole.location.z = z
+                    shoot(lerp((1.2, -4.3, 0.7), (0.45, -3.3, 0.25), ease(u)), (0, 0, 0.0), 52, 2.8)
+                return f
+            def f(u, t):
+                rel = ease((t - 0.85)/0.35)
+                z = shape(1 - rel); whole.location.z = z + rel*0.6 + max(0, t - 1.2)*0.5
+                zoom = ease((t - 2.2)/1.4)
+                shoot(lerp((0.3, -3.3, 0.2), (0.35, -1.6, -0.05), zoom), lerp((0, 0, 0), (0.62, 0, -0.18), zoom), 52, 2.8)
+            return f
+        if name == "yalniz":
+            brickroom(); hoist(0.0, otis=False)
+            man = person("Business_Male_01", "dur", pos=(-0.15, -0.9, 0))
+            man["face"](mouthfrown=0.8, browinnerup=0.7)
+            return lambda u, t: shoot(lerp((0.6, -3.4, 1.7), (1.5, -6.2, 2.6), ease(u)), (0, 0, 1.2), 42)
+        if name == "fuar":
+            hall(); g, lg, man = hoist(0.02, face=SMILE); crowd(SPOTS)
+            def f(u, t):
+                z = 0.02 + 2.38*ease((t - 1.6)/1.9)
+                g.location.z = z; lg.location.z = z + 2.3; lg.scale.z = (7.0 - z - 2.3)/(7.0 - 2.32)
+                shoot((2.4, -7.0, 2.6), lerp((0, 0, 1.5), (0, 0, 3.0), ease((t - 1.6)/1.9)), 38, 2.8)
+            return f
+        if name == "balta":
+            hall(); g, lg, man = hoist(2.4, otis=False)
+            for o in list(lg.children): bpy.data.objects.remove(o)
+            top = group(rope(0, 0.08, 5.25, 5.7), "ust"); bot = group(rope(0, 0.08, 4.7, 5.23), "alt")
+            box((0, 0.22, 5.24), (0.3, 0.16, 0.3), wood2())
+            handle = tube([(0, 0, 0), (0.75, 0, 0)], 0.028, wood())
+            head = box((0.0, 0, -0.04), (0.13, 0.08, 0.24), iron(), 0.015)
+            edge = box((0.0, 0, -0.19), (0.27, 0.025, 0.09), steel(), 0.006)
+            axe = group([handle, head, edge], "balta")
+            def f(u, t):
+                hit = 1.5                                      # "snaps"
+                a = 1.15*(1 - ease((t - 1.0)/0.5)**2)
+                piv = V((0.78, -0.02, 5.46))
+                axe.rotation_euler.y = a
+                axe.location = piv - Matrix.Rotation(a, 3, "Y") @ V((0.76, 0, 0))
+                d = max(0, t - hit)
+                bot.location.z = -d*d*3; top.location.x = 0.03*math.sin(d*22)*math.exp(-d*2)
+                shoot(lerp((-0.5, -3.0, 5.1), (-0.25, -2.5, 5.2), ease(u)), (0.15, 0, 5.28), 55, 2.8)
+            return f
+        if name == "saskin":
+            hall(); hoist(2.4, otis=False)
+            crowd([(-0.55, -1.6), (0.5, -1.9), (-1.35, -1.0), (1.3, -1.15), (0.0, -0.9), (-2.1, -0.4), (2.1, -0.5)] + SPOTS[4:], gasp=True)
+            for o in sc().collection.objects:
+                if o.name.startswith("kalabalik"): o.rotation_euler.z = random.Random(o.name).uniform(-0.3, 0.3)
+            return lambda u, t: shoot(lerp((0.35, -5.2, 1.75), (0.2, -4.3, 1.7), ease(u)), (0, -1.2, 1.5), 55, 2.0)
+        if name == "durdu":
+            hall(); g, lg, man = hoist(2.4, face=GASP); crowd(SPOTS)
+            for o in list(lg.children): bpy.data.objects.remove(o)
+            def f(u, t):
+                drop = 0.22*min(1, max(0, t - 0.9)/0.35)**2
+                g.location.z = 2.4 - drop
+                if t > 2.9: man["face"](**SMILE)
+                shake = 0.012*math.sin((t - 1.25)*40)*math.exp(-(t - 1.25)*6) if t > 1.25 else 0
+                shoot(lerp((1.3, -5.0, 2.9), (0.6, -3.8, 3.2), ease(u)), (0, 0, 3.25 + shake), 45, 2.6)
+            return f
+        if name == "siparis":
+            brickroom()
+            man = person("Business_Male_01", "dur", pos=(-0.2, -0.3, 0), face=SMILE)
+            bench(0.75, -0.2)
+            paper = mat("kagit", (0.75, 0.68, 0.5), rough=0.8)
+            rnd = random.Random(3)
+            sheets = [(box((0.75 + rnd.uniform(-0.25, 0.25), -0.3 + rnd.uniform(-0.1, 0.1), 3), (0.3, 0.21, 0.006), paper, 0, (0, 0, rnd.uniform(-1, 1))), i) for i in range(34)]
+            def f(u, t):
+                for o, i in sheets:
+                    z = 3.0 + i*0.13 - t*2.6
+                    o.location.z = max(0.9 + i*0.008, z)
+                    o.rotation_euler.x = 0.5*math.sin(t*6 + i) if z > 0.9 + i*0.008 else 0
+                shoot(lerp((0.5, -3.9, 1.8), (0.9, -3.2, 1.6), ease(u)), (0.25, -0.2, 1.2), 45)
+            return f
+        if name == "magaza":
+            reset((0.05, 0.035, 0.025))
+            box((0, 0, -0.06), (10, 8, 0.1), mat("mermer", (0.45, 0.40, 0.33), rough=0.2, var=0.35, scale=3), 0)
+            box((0, 1.6, 2.5), (10, 0.2, 5), wood2(), 0)
+            for x in (-2.6, -1.6, 1.6, 2.6):
+                box((x, 1.45, 1.8), (0.75, 0.06, 2.6), wood()); cyl((x, 1.2, 3.35), 0.12, 0.2, mat("lamba", (1.0, 0.75, 0.4), emit=9))
+            for x in (-1.0, 1.0): box((x, 0.1, 2.4), (0.14, 0.14, 4.8), brass())
+            cab = [box((0, 0.2, -0.05), (1.8, 1.1, 0.1), wood()), box((0, 0.75, 1.1), (1.8, 0.06, 2.2), wood())]
+            cab.append(box((0, 0.2, 2.3), (1.9, 1.15, 0.12), brass()))
+            for i in range(-4, 5):
+                if abs(i) > 2: cab.append(tube([(i*0.2, -0.33, 0), (i*0.2, -0.33, 2.25)], 0.012, brass()))
+            cab.append(tube([(-0.85, -0.33, 1.0), (-0.52, -0.33, 1.0)], 0.018, brass())); cab.append(tube([(0.52, -0.33, 1.0), (0.85, -0.33, 1.0)], 0.018, brass()))
+            g = group(cab, "kabin")
+            for nm, x, hat in (("Business_Female_02", -0.33, False), ("Business_Male_03", 0.34, True)):
+                p = person(nm, "dur", hat=hat, face=SMILE); p["root"].parent = g; p["root"].location = (x, 0.15, 0.002)
+            area((-2.2, -2.8, 3.4), 160, 1.5, (1.0, 0.85, 0.62)); area((2.4, -2.0, 2.0), 60, 1.2, (0.8, 0.85, 1.0)); area((0, 0.2, 2.2), 20, 0.5, (1.0, 0.8, 0.55), (0, 0.2, 0))
+            def f(u, t):
+                z = 0.05 + 1.25*ease((t - 1.6)/2.4)
+                g.location.z = z
+                shoot(lerp((1.5, -5.0, 1.7), (0.5, -4.2, 2.1), ease(u)), lerp((0, 0, 1.2), (0, 0, 2.2), ease((t - 1.6)/2.4)), 45, 2.8)
+            return f
+        if name == "sehir":
+            reset((0.45, 0.22, 0.16))
+            box((0, 20, -0.1), (120, 80, 0.2), mat("yol", (0.03, 0.028, 0.03), rough=0.7), 0)
+            rnd = random.Random(11)
+            win = mat("pen", (1.0, 0.72, 0.35), emit=3.5)
+            cols = [mat(f"bina{i}", c, rough=0.75, bump=0.3, scale=3) for i, c in enumerate(((0.16, 0.06, 0.04), (0.23, 0.18, 0.12), (0.10, 0.10, 0.13)))]
+            towers = []
+            for row in range(5):
+                for i in range(-6, 7):
+                    x = i*2.4 + rnd.uniform(-0.4, 0.4); y = row*4.5 + rnd.uniform(-0.8, 0.8)
+                    w = rnd.uniform(1.3, 1.9); h = rnd.uniform(1.5, 3.0) + row*rnd.uniform(0.6, 2.2)
+                    parts = [box((0, 0, h/2), (w, 1.4, h), rnd.choice(cols), 0), box((0, 0, h + 0.08), (w*1.08, 1.5, 0.16), iron(), 0)]
+                    z = 0.5
+                    while z < h - 0.3:
+                        for k in range(3):
+                            if rnd.random() < 0.55: parts.append(box(((k - 1)*w*0.3, -0.71, z), (w*0.16, 0.02, 0.28), win, 0))
+                        z += 0.55
+                    g = group(parts, "kule"); g.location = (x, y, 0)
+                    towers.append((g, h, rnd.uniform(0, 0.45)))
+            sun = bpy.data.lights.new("g", "SUN"); sun.energy = 2.5; sun.color = (1.0, 0.65, 0.4); so = obj("g", sun); so.rotation_euler = (1.15, 0, -0.7)
+            def f(u, t):
+                for g, h, d in towers:
+                    k = ease((u*1.15 - d)/0.6); g.location.z = -h*0.75*(1 - k)
+                shoot((3.0, -17.0, 5.0 + 3*u), (0, 6, 4.0 + 2.5*u), 35, 8)
+            return f
+        if name == "halat":
+            modern()
+            return lambda u, t: shoot(lerp((0.9, -2.6, 2.9), (-0.5, -2.2, 3.7), ease(u)), (0, 0, 3.15), 55)
+        if name == "fren":
+            modern()
+            BZ = -0.33
+            red = mat("fren", (0.55, 0.06, 0.03), 0.6, 0.35)
+            wedges = [(box((-1.09 + s*0.11, 0.055, BZ), (0.065, 0.06, 0.2), red, 0.012), s) for s in (-1, 1)]
+            box((-0.90, 0.06, BZ), (0.13, 0.16, 0.28), iron()); box((-0.93, 0.06, -0.19), (0.08, 0.14, 0.07), iron())
+            area((-0.5, -0.8, -0.35), 30, 0.5, (1.0, 0.9, 0.8), (-1.09, 0.06, BZ))
+            def f(u, t):
+                c = ease((t - 0.8)/0.35)
+                for o, s in wedges: o.location.x = -1.09 + s*(0.11 - 0.068*c)
+                shoot(lerp((-0.2, -2.1, -0.65), (-0.6, -1.4, -0.45), u), (-1.04, 0.06, BZ), 60, 2.8)
+            return f
+        if name == "kapi":
+            ds = modern(doors=True)
+            def f(u, t):
+                c = ease((t - 0.7)/1.1)
+                for d, s in ds: d.location.x = s*(1.38 - 0.93*c)
+                shoot(lerp((0.25, -5.2, 1.5), (0.1, -4.4, 1.45), ease(u)), (0, -0.5, 1.25), 45, 2.8)
+            return f
+        if name == "final":
+            hall(); g, lg, man = hoist(2.4, face=SMILE); crowd(SPOTS)
+            return lambda u, t: shoot(lerp((0.35, -2.3, 3.9), (1.6, -6.0, 3.2), ease(u)), lerp((0, -0.08, 4.0), (0, 0, 3.0), ease(u)), 45)
+        sys.exit("Sahne yok: " + name)
+
     os.makedirs("kareler", exist_ok=True)
-    step = int(os.environ.get("STEP", "1"))
-    relaxed = False
-    for f in range(part, total, n*step):
+    total = int(DUR*FPS) + 1
+    ends = [s for s, _ in SHOTS[1:]] + [DUR]
+    frames = range(part, total, n)
+    if os.environ.get("ONIZLE"):
+        frames = [int((s + (e - s)*float(x))*FPS) for (s, _), e in zip(SHOTS, ends) for x in os.environ["ONIZLE"].split(",")]
+    cur, update = None, None
+    for f in frames:
         T = f/FPS
-        s = max(i for i in range(4) if T >= starts[i] - 1e-6)
-        t = (T - starts[s])/durs[s]
-        snapped, off, clamp, snap_t = False, 0.0, 0.0, 0.0
-        extra.energy = 0
-        face(jawopen=0.5, eyewide=0.8, browinnerup=0.8, mouthsmile=0.0)
-        if s == 0:
-            shoot(lerp((1.25, -6.1, 1.65), (0.5, -4.4, 1.6), t), (0, 0, 1.38), 51)
-        elif s == 1:
-            shoot(lerp((0.9, -2.6, 2.9), (-0.5, -2.2, 3.7), t), (0, 0, 3.15), 55)
-        elif s == 2 and t < 0.4:
-            snapped, snap_t = t > 0.12, max(0, t - 0.12)*durs[s]
-            off = snap_t*snap_t*1.5
-            shoot((0.25, -2.5, 3.35), (0, 0, 3.3), 55, 2.8)
-        elif s == 2:
-            u = (t - 0.4)/0.6
-            snapped, snap_t = True, 2.0
-            clamp = min(1.0, max(0.0, (u - 0.25)/0.2))
-            off = 2.6*min(u, 0.45) - (1.3/0.45)*max(0, min(u, 0.45) - 0.25)**2*2
-            extra.energy = 12
-            shoot(lerp((-0.55, -1.15, -0.12), (-0.72, -0.85, -0.22), u), (-1.07, 0.06, BZ), 60, 2.8)
-        else:
-            snapped, snap_t, clamp = True, 2.0, 1.0
-            if not relaxed:
-                relaxed = True
-                for side in ("L", "R"):
-                    hx = (g["arm"].matrix_world @ g["bone"](f"{side} UpperArm").head).x
-                    d = 1 if hx > 0 else -1
-                    g["aim"](f"{side} UpperArm", f"{side} Forearm", (d*0.22, 0, -1))
-                    g["aim"](f"{side} Forearm", f"{side} Hand", (d*0.1, -0.12, -1))
-            face(jawopen=0.05, eyewide=0.1, browinnerup=0.2, mouthsmile=0.6)
-            shoot(lerp((-0.9, -4.6, 1.5), (-1.4, -6.6, 1.7), t), (0, 0, 1.35), 51)
-
-        for o, up, pts in lower:
-            up.location.z = 3.0*snap_t if snapped else 0
-            up.hide_render = snap_t > 0.8
-            bend = min(1.0, snap_t*1.5) if snapped else 0
-            for p, co in zip(o.data.splines[0].points, pts):
-                q = max(0.0, (co[2] - z0)/(SNAP - z0))
-                rope = round(co[0]/0.14)          # -2..2, ayni halatin telleri birlikte
-                p.co = (co[0] + 0.11*bend*q*q*rope, co[1] - 0.1*bend*q*q,
-                        co[2] - 0.25*bend*q*q, 1)
-        for o, v, p0 in sparks:
-            o.hide_render = not (snapped and snap_t < 0.6)
-            o.location = p0 + v*snap_t*0.9 + Vector((0, 0, -2.5*snap_t*snap_t))
-        for o, side in wedges:
-            o.location.x = -1.09 + side*(0.11 - 0.068*clamp)
-        for o, z, period in back:
-            o.location.z = z + (off % period)
-        bob = 0.008*math.sin(T*5)
-        for o, b in zip(roots, base):
-            o.location = b + Vector((0, 0, bob))
-
-        sc.render.filepath = os.path.abspath(f"kareler/f{f:04d}.png")
+        i = max(k for k in range(len(SHOTS)) if T >= SHOTS[k][0] - 1e-6)
+        if i != cur:
+            cur = i; update = build(SHOTS[i][1])
+        t = T - SHOTS[i][0]
+        update(min(1.0, t/(ends[i] - SHOTS[i][0])), t)
+        sc().render.filepath = os.path.abspath(f"kareler/f{f:04d}.png")
         bpy.ops.render.render(write_still=True)
-        print("kare", f, "/", total, flush=True)
+        print("kare", f, "/", total, SHOTS[i][1], flush=True)
 
-a = sys.argv[1:]
-if a[0] == "ses": ses()
-elif a[0] == "montaj": montaj()
-else: ciz(a[1], int(a[2]), int(a[3]))
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if a[0] == "montaj": montaj()
+    else: ciz(a[1], int(a[2]), int(a[3]))
