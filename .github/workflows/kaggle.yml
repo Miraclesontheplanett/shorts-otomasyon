@@ -1,0 +1,103 @@
+name: kaggle-sinav
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  sinav:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+    steps:
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.13"}
+      - run: pip install -q kaggle==2.2.6
+      - name: Kaggle'a gonder ve bekle
+        run: |
+          USER_ID=$(python -c "from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.get_config_value('username'))" | tail -1)
+          mkdir is && cd is
+          cat > kernel-metadata.json <<JSON
+          {"id": "$USER_ID/fizzlemind-sinav", "title": "fizzlemind-sinav", "code_file": "sinav.py",
+           "language": "python", "kernel_type": "script", "is_private": true,
+           "enable_gpu": true, "enable_internet": true, "machine_shape": "NvidiaTeslaT4",
+           "dataset_sources": [], "competition_sources": [], "kernel_sources": [], "model_sources": []}
+          JSON
+          cat > sinav.py <<'PY'
+          import json, os, re, shlex, subprocess, sys, time, glob, shutil
+
+          def sh(cmd, **kw):
+              print("+", cmd[:200], flush=True)
+              subprocess.run(cmd, shell=True, check=True, **kw)
+
+          OUT = "/kaggle/working"
+          sh("nvidia-smi -L")
+          sh("apt-get update -qq && apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libgl1 libegl1")
+          sh("pip install -q uv && uv venv -q -p 3.13 /tmp/venv && uv pip install -q -p /tmp/venv/bin/python bpy==5.3.1 numpy")
+          sh("git clone -q --depth 1 https://github.com/Miraclesontheplanett/shorts-otomasyon /tmp/repo")
+          os.chdir("/tmp/repo")
+
+          # Karakterler: video.yml ile ayni liste
+          for line in open(".github/workflows/video.yml"):
+              if line.strip().startswith(("git clone", "git -C rb")):
+                  sh(line.strip())
+
+          code = open("video.py", encoding="utf-8").read()
+          gpu = '''
+                  cp = bpy.context.preferences.addons["cycles"].preferences
+                  for kind in ("OPTIX", "CUDA"):
+                      cp.compute_device_type = kind
+                      cp.get_devices()
+                      if any(d.type == kind for d in cp.devices): break
+                  else: sys.exit("Ekran karti bulunamadi")
+                  for d in cp.devices: d.use = d.type == kind
+                  s.cycles.device = "GPU"'''
+          code, a = re.subn(r"( +s\.cycles\.samples = [^\n]+)", lambda m: m.group(1) + gpu, code)
+          code, b = re.subn(r"s\.render\.resolution_x, s\.render\.resolution_y = 720, 1280",
+                            's.render.resolution_x = int(os.environ.get("GEN", "720")); s.render.resolution_y = int(os.environ.get("YUK", "1280"))', code)
+          if a != 1 or b != 1:
+              sys.exit("video.py degismis, sinav dosyasi guncellenmeli")
+          open("video_gpu.py", "w", encoding="utf-8").write(code)
+          sh("/tmp/venv/bin/python video_gpu.py doku")
+
+          # Ses gerekmiyor: her sahneden tek kare icin sahte zamanlama
+          sys.path.insert(0, "/tmp/repo")
+          import video
+          words, shots = video.parse()
+          json.dump({"times": [i*0.4 for i in range(len(words))], "dur": len(words)*0.4 + 1}, open("zaman.json", "w"))
+
+          report = []
+          for name, w, h, samples in (("ayni_ayar", 720, 1280, 10), ("yuksek_kalite", 1080, 1920, 64)):
+              env = dict(os.environ, ONIZLE="0.5", GEN=str(w), YUK=str(h), SAMPLES=str(samples))
+              shutil.rmtree("kareler", ignore_errors=True)
+              p = subprocess.Popen(["/tmp/venv/bin/python", "-u", "video_gpu.py", "ciz", "rb/Assets/Avatars", "0", "1"],
+                                   env=env, stdout=subprocess.PIPE, text=True)
+              stamps = []
+              for line in p.stdout:
+                  print(line, end="", flush=True)
+                  if line.startswith("kare "): stamps.append(time.time())
+              if p.wait() or len(stamps) < 2:
+                  sys.exit("Cizim basarisiz: " + name)
+              sec = (stamps[-1] - stamps[0]) / (len(stamps) - 1)
+              report.append(f"{name}: {w}x{h}, {samples} sample, kare basina {sec:.1f} sn, "
+                            f"60 sn video (900 kare) yaklasik {sec*900/3600:.1f} saat")
+              shutil.copytree("kareler", f"{OUT}/{name}")
+              open(f"{OUT}/rapor.txt", "w").write("\n".join(report) + "\n")
+          print("\n".join(report))
+          PY
+          kaggle kernels push -p . | tee push.txt
+          grep -qi "error" push.txt && exit 1
+          for i in $(seq 1 270); do
+            sleep 30
+            S=$(kaggle kernels status "$USER_ID/fizzlemind-sinav" || true)
+            echo "$S"
+            echo "$S" | grep -qiE "complete|error|cancel" && break
+          done
+          mkdir ../cikti
+          kaggle kernels output "$USER_ID/fizzlemind-sinav" -p ../cikti
+          cat ../cikti/rapor.txt >> "$GITHUB_STEP_SUMMARY" || true
+          echo "$S" | grep -qi "complete"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: kaggle-sonuc
+          path: cikti
