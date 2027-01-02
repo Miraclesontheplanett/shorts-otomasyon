@@ -77,7 +77,7 @@ jobs:
           at most 12 words. Sentence 2 drops us into the most dramatic moment. Then: problem, idea, doubt, proof, consequence.
           The last line calls back to the opening question. Short spoken sentences. No 'did you know', no 'welcome back'.
           Use ONLY facts stated in the SOURCE. Never invent quotes, numbers or dates."""
-          shape = """Return JSON: {"title": "max 70 chars", "description": "2 sentences, only facts from SOURCE", "script": [{"line": "spoken sentence", "visual": "what the camera shows",
+          shape = """Return JSON: {"title": "max 70 chars", "cover": "2-4 word curiosity hook for the cover, true to SOURCE", "hashtags": ["3 topic hashtags"], "description": "2 sentences, only facts from SOURCE", "script": [{"line": "spoken sentence", "visual": "what the camera shows",
           "evidence": "exact sentence copied from SOURCE, or empty if the line states no fact"}], "turkish": "Turkish translation of the whole script"}"""
           draft = ask(f"Write the script. {rules}\n{shape}\nHOOK IDEA: {idea['hook']}\nSOURCE:\n{text}")
 
@@ -110,8 +110,11 @@ jobs:
           slug = re.sub(r"[^a-z0-9]+", "-", idea["wikipedia"].lower()).strip("-")[:60] or "konu"
           os.makedirs("senaryolar", exist_ok=True)
           open(f"senaryolar/{slug}.md", "w", encoding="utf-8").write(out)
+          tags = [re.sub(r"[^A-Za-z0-9]", "", str(t)) for t in draft.get("hashtags", [])]
+          tags = " ".join(["#Shorts"] + ["#" + t for t in tags if t and t.lower() != "shorts"][:3])
           meta = {"konu": idea["wikipedia"], "gecti": passed, "title": draft["title"][:100],
-                  "text": f"{draft.get('description', '')}\n\nSource:\n{url}\n\n#Shorts #history #science",
+                  "text": f"{draft.get('description', '')}\n\nSource:\n{url}\n\n{tags}",
+                  "kapak": str(draft.get('cover', ''))[:30],
                   "lines": [{"line": l["line"], "visual": l["visual"]} for l in draft["script"]]}
           json.dump(meta, open(f"senaryolar/{slug}.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
           if passed:   # gecmeyen konu tekrar denenebilsin
