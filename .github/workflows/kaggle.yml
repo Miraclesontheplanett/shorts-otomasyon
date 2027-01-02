@@ -84,8 +84,8 @@ jobs:
               open(f"{OUT}/rapor.txt", "w").write("\n".join(report) + "\n")
           print("\n".join(report))
           PY
-          kaggle kernels push -p . | tee push.txt
-          grep -qi "error" push.txt && exit 1
+          kaggle kernels push -p . 2>&1 | tee push.txt
+          grep -qi "successfully pushed" push.txt || { echo "Kaggle kabul etmedi, yukaridaki mesaja bakin" >> "$GITHUB_STEP_SUMMARY"; mkdir ../cikti; cp push.txt ../cikti/; exit 1; }
           for i in $(seq 1 270); do
             sleep 30
             S=$(kaggle kernels status "$USER_ID/fizzlemind-sinav" || true)
