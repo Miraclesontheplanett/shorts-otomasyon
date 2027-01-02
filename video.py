@@ -1,67 +1,196 @@
-"""Fizzlemind - The man who had his own rope cut (Elisha Otis, 1854).
-  python video.py ciz <Avatars klasoru> <parca> <parca_sayisi>
-  python video.py montaj
+"""Fizzlemind - Why does New York grow straight up? (Elisha Otis, 1854)
+  python video.py ses | ciz <Avatars klasoru> <parca> <parca_sayisi> | montaj
 Karakterler: Microsoft Rocketbox (MIT License, Copyright (c) Microsoft Corporation).
 Kaynaklar: asme.org/topics-resources/content/elisha-graves-otis
            time.com/4700084/elevator-patent-history-otis-safety
-           scientificamerican.com/blog/anecdotes-from-the-archive/hold-the-elevator-how-otis-s-early-systems-worked/"""
-import sys, os, glob, math, random, subprocess
+           science.howstuffworks.com/science-vs-myth/everyday-myths/question730.htm"""
+import sys, os, glob, math, random, subprocess, json, re, time, base64
 
-FPS = 12
-AUDIO = "Achird.wav"
-DUR = 69.29
-# kelime@saniye (kayittan olculdu). | = altyazi parcasi biter
-TEXT = """New@0 York,@.2 1854.@.76| A@2.4 man@2.64 stands@3| on@3.52 a@3.68 platform,@3.88| high@4.56 above@4.84
-a@5.28| nervous@5.44 crowd.@6.04| Then@6.76 he@7.2 gives@7.52| a@7.92 very@8.16 strange@8.52| order.@9.12|
-Cut@9.84 the@10.36 rope.@10.6| But@11.32 wait.@11.76| Why@12.32 would@12.68| anyone@12.96 do@13.56 that?@13.84|
-Two@14.28 years@14.72 earlier,@15.08| Elisha@15.6 Otis@16.16| was@16.6 working@16.8| at@17.08 a@17.2 bed@17.32 factory.@17.6|
-Heavy@18.28 machines@18.68| had@19.24 to@19.4 go@19.52 upstairs,@19.72| but@20.36 nobody@20.6| trusted@21.16 the@21.64 lift.@21.76|
-If@22.24 the@22.44 rope@22.64 broke,@23| everything@23.48 fell.@24.16| So@24.68 Otis@25.12 tried@25.64| something@26 simple:@26.32|
-an@26.92 old@27.12| wagon@27.44 spring.@27.92| While@28.44 the@28.72 rope@28.92| pulled@29.2 tight,@29.52|
-the@29.84 spring@30 stayed@30.4 bent.@30.72| The@31.12 moment@31.32| the@31.68 rope@31.84 let@32.12 go,@32.4|
-it@32.68 snapped@32.88 open@33.44| and@33.72 caught@33.88| on@34.2 metal@34.36 teeth.@34.76| It@35.4 worked.@35.8|
-But@36.36 almost@36.8 nobody@37.32| was@37.96 buying.@38.2| So@38.72 he@39.04 took@39.32 it@39.52|
-to@39.68 the@39.8 World's@39.92 Fair,@40.24| and@40.6 climbed@40.8| on@41.28 himself.@41.56| The@42.2 axe@42.48 swings.@42.88|
-The@43.52 rope@43.76 snaps.@44.12| People@45 gasp.@45.44| The@46.08 platform@46.4 drops@47| just@47.52 a@47.72 few@47.84 inches@48.12|
-and@48.84 stops.@49.2| After@50.16 that,@50.68| the@51 orders@51.32 poured@51.84 in.@52.28| In@52.6 1857,@52.8|
-a@54.04 New@54.16 York@54.32 store@54.6| got@54.92 his@55.16 first@55.36| passenger@55.64 elevator.@56.16|
-And@56.88 slowly,@57.12| cities@57.84 began@58.36| to@58.64 grow@58.8 upward.@59.08| Today's@59.8 elevators@60.56|
-hang@61.12 from@61.4| several@61.6 cables,@61.96| with@62.44 safety@62.64 brakes@63.04| that@63.4 grip@63.52 the@63.8 rails.@63.96|
-So@64.52 the@64.8 next@65 time@65.36| those@65.6 doors@65.8 close,@66.28| remember@66.76 the@67.32 man@67.52|
-who@67.84 had@68.04| his@68.2 own@68.4 rope@68.6 cut.@68.96"""
-# (baslangic saniyesi, sahne)
-SHOTS = [(0, "acilis"), (2.4, "platform"), (6.7, "emir"), (11.3, "neden"), (14.28, "fabrika"), (18.28, "yuk"),
-         (22.24, "kopma"), (24.6, "yay"), (31.1, "yayacik"), (35.3, "yalniz"), (38.7, "fuar"), (42.2, "balta"),
-         (45.0, "saskin"), (46.05, "durdu"), (50.1, "siparis"), (52.6, "magaza"), (56.85, "sehir"),
-         (59.75, "halat"), (62.4, "fren"), (64.5, "kapi"), (66.7, "final")]
+FPS = 15
+# [sahne] isaretinden sonraki sozler o sahnede okunur
+SCRIPT = """
+[gokdelen] Why does New York shoot straight into the sky?
+[emir] It started with a man who said: cut my rope!
+[salon] Eighteen fifty four. A crowd is staring up.
+[platform] Elisha Otis stands high above them, on an open platform.
+[fabrika] Two years earlier, his problem was simple.
+[yuk] At a bed factory, heavy machines had to go upstairs.
+[kopma] But if the rope broke, everything fell.
+[yay] So he took an old wagon spring. Pulled tight by the rope, it stays bent.
+[yayacik] Cut the rope, and it snaps open, straight into iron teeth.
+[yalniz] Clever. But nobody was buying.
+[fuar] So he bet his own life on it.
+[balta] The axe swings. The rope snaps!
+[saskin] People gasp.
+[durdu] The platform drops, and stops.
+[siparis] Suddenly, everyone wanted one.
+[magaza] Three years later, a New York store carried passengers in his elevator.
+[sehir] Now people could work higher than stairs allowed, and the city shot upward.
+[regulator] Today, if an elevator runs too fast, a spinning governor trips,
+[fren] and steel wedges bite the rails.
+[final] So look up next time. Those towers began with one cut rope.
+"""
+STYLE = ("energetic, warm storyteller hooking one friend; brisk pace, short pauses, rising suspense, "
+         "excited at the rope cut, confident ending")
+LABELS = {"salon": "NEW YORK  1854", "fabrika": "1852  BED FACTORY", "yay": "LEAF SPRING", "yayacik": "RATCHET TEETH LOCK",
+          "magaza": "1857  FIRST PASSENGER ELEVATOR", "regulator": "SPEED GOVERNOR", "fren": "SAFETY WEDGES"}
+
+def parse():
+    words, shots = [], []
+    for part in re.split(r"(?=\[)", SCRIPT.strip()):
+        if not part.strip(): continue
+        name, text = part[1:].split("]", 1)
+        shots.append((name, len(words))); words += text.split()
+    return words, shots
+
+def timing():
+    d = json.load(open("zaman.json"))
+    _, shots = parse()
+    st = [(0.0 if i == 0 else max(0, d["times"][k] - 0.12), n) for i, (n, k) in enumerate(shots)]
+    return d["times"], d["dur"], st
+
+def tts():
+    import urllib.request, urllib.error
+    words, _ = parse()
+    body = {"model": "gemini-3.8-flash-tts",
+            "input": [{"type": "user_input", "content": [{"type": "text", "text": " ".join(words),
+                       "annotations": [{"type": "speech_metadata", "style": STYLE}]}]}],
+            "response_format": {"type": "audio"}, "generation_config": {"speech_config": [{"voice": "Achird"}]}}
+    for attempt in range(4):
+        try:
+            req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/interactions", json.dumps(body).encode(),
+                                         {"x-goog-api-key": os.environ["GEMINI_API_KEY"], "Content-Type": "application/json"})
+            reply = json.load(urllib.request.urlopen(req, timeout=300))
+            data = [c["data"] for st in reply.get("steps", []) if st.get("type") == "model_output"
+                    for c in st.get("content", []) if c.get("type") == "audio"][0]
+            open("ham.wav", "wb").write(base64.b64decode(data)); return
+        except urllib.error.HTTPError as e:
+            print("Ses hatasi", e.code, e.read().decode()[:800], flush=True)
+        except Exception as e:
+            print("Ses hatasi", repr(e), flush=True)
+        time.sleep(60)
+    sys.exit("Ses uretilemedi")
+
+def ses():
+    if not os.path.exists("ham.wav"): tts()
+    def length(f): return float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f]))
+    # bastaki/uzun sessizlikleri kisalt, tempoyu hedef sureye gore hafif hizlandir
+    cut = "silenceremove=start_periods=1:start_threshold=-42dB:stop_periods=-1:stop_duration=0.35:stop_threshold=-42dB"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", "ham.wav", "-af", cut, "kes.wav"], check=True)
+    tempo = min(1.15, max(1.0, length("kes.wav")/58))
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", "kes.wav", "-af", f"atempo={tempo:.3f}", "ses.wav"], check=True)
+    align()
+
+def align():
+    import difflib, numpy as np, soundfile as sf, sherpa_onnx
+    d = glob.glob("sherpa-onnx-zipformer-en-*/")[0]
+    g = lambda p: sorted(glob.glob(d + p))[0]
+    rec = sherpa_onnx.OfflineRecognizer.from_transducer(encoder=g("encoder*[!8].onnx"), decoder=g("decoder*[!8].onnx"),
+                                                        joiner=g("joiner*[!8].onnx"), tokens=d + "tokens.txt")
+    a, sr = sf.read("ses.wav", dtype="float32")
+    st = rec.create_stream(); st.accept_waveform(sr, a); rec.decode_stream(st)
+    heard = []
+    for tok, t in zip(st.result.tokens, st.result.timestamps):
+        if tok.startswith((" ", "\u2581")) or not heard: heard.append([tok.strip(" \u2581"), t])
+        else: heard[-1][0] += tok
+    words, _ = parse()
+    norm = lambda w: re.sub(r"[^a-z]", "", w.lower())
+    times = [None]*len(words)
+    sm = difflib.SequenceMatcher(a=[norm(w) for w in words], b=[norm(w) for w, _ in heard], autojunk=False)
+    for i, j, n in sm.get_matching_blocks():
+        for k in range(n): times[i + k] = heard[j + k][1]
+    dur = len(a)/sr
+    found = sum(t is not None for t in times)
+    print("Eslesen kelime:", found, "/", len(words), "Sure:", round(dur, 1))
+    if found < 0.6*len(words): sys.exit("Ses metinle eslesmedi")
+    known = [(i, t) for i, t in enumerate(times) if t is not None]
+    xs = [-1] + [i for i, _ in known] + [len(words)]
+    ys = [0.0] + [t for _, t in known] + [dur]
+    times = [float(np.interp(i, xs, ys)) for i in range(len(words))]
+    json.dump({"times": times, "dur": dur + 0.6}, open("zaman.json", "w"))
+
+def muzik(dur, st):
+    import numpy as np, wave
+    SR = 44100; out = np.zeros(int(SR*dur)); rnd = np.random.default_rng(5)
+    at = {n: t for t, n in st}
+    def hz(m): return 440*2**((m - 69)/12)
+    def add(t0, x):
+        i = int(t0*SR); n = min(len(x), len(out) - i)
+        if n > 0: out[i:i+n] += x[:n]
+    def tone(m, d, vol):
+        t = np.arange(int(d*SR))/SR
+        x = sum(np.sin(2*np.pi*hz(m)*k*t*p)/k**2 for k in (1, 2, 3) for p in (0.998, 1.002))
+        return x*vol*np.minimum(1, t/0.5)*np.minimum(1, (d - t)/0.5)
+    def hit(m, vol, d=0.5):
+        t = np.arange(int(d*SR))/SR
+        return vol*np.sin(2*np.pi*hz(m)*t)*np.exp(-t*9)*np.minimum(1, t/0.005)
+    def noise(d, vol, rise):
+        t = np.arange(int(d*SR))/SR; x = np.convolve(rnd.uniform(-1, 1, len(t)), np.ones(12)/12, "same")
+        return x*vol*((t/d)**3 if rise else np.exp(-t*18))
+    def section(a, b, chords, vol, step, m, v0, v1):
+        t, i = a, 0
+        while t < b:
+            d = min(2.4, b - t)
+            for n in chords[i % len(chords)]: add(t, tone(n, d + 0.4, vol))
+            t += 2.4; i += 1
+        t = a
+        while t < b:
+            add(t, hit(m, v0 + (v1 - v0)*(t - a)/max(0.1, b - a))); t += step
+    Am, F, C, G, E = (45, 57, 60, 64), (41, 57, 60, 65), (48, 55, 60, 64), (43, 55, 59, 62), (40, 56, 59, 64)
+    snap = at["balta"] + 1.4
+    section(0, at["fabrika"], [Am, F, C, G], 0.028, 0.5, 57, 0.08, 0.10)
+    section(at["fabrika"], at["fuar"], [Am, F, C, G], 0.025, 0.5, 45, 0.07, 0.11)
+    section(at["fuar"], snap, [F, E], 0.032, 0.25, 45, 0.08, 0.24)
+    section(at["siparis"], dur, [C, G, Am, F], 0.032, 0.4, 48, 0.09, 0.09)
+    for t, n in st[1:]:
+        add(t - 0.22, noise(0.22, 0.10, True))                    # gecis hissi
+    add(snap, noise(0.5, 0.9, False)); add(snap, hit(28, 0.5, 1.6))   # ip kopar
+    add(at["durdu"] + 1.0, noise(0.3, 0.6, False)); add(at["durdu"] + 1.0, hit(33, 0.5, 1.4))
+    add(at["yayacik"] + 1.2, hit(93, 0.18, 0.4)); add(at["fren"] + 0.9, noise(0.7, 0.35, False))
+    out *= np.minimum(1, (dur - np.arange(len(out))/SR)/1.5)
+    out /= max(1.0, np.abs(out).max()/0.8)
+    with wave.open("muzik.wav", "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((out*32767).astype(np.int16).tobytes())
 
 def montaj():
+    times, dur, st = timing()
+    words, _ = parse()
+    def ts(x): return f"0:{int(x//60):02d}:{x%60:05.2f}"
     chunks, cur = [], []
-    for tok in TEXT.split():
-        end = tok.endswith("|"); w, t = tok.rstrip("|").rsplit("@", 1)
-        cur.append((w, float(t)))
-        if end: chunks.append(cur); cur = []
+    for i, w in enumerate(words):
+        cur.append(i)
+        if len(cur) == 3 or w[-1] in ".,!?:": chunks.append(cur); cur = []
     if cur: chunks.append(cur)
-    def ts(s): return f"0:{int(s//60):02d}:{s%60:05.2f}"
     ev = []
-    for i, c in enumerate(chunks):
-        a = c[0][1]
-        nxt = chunks[i+1][0][1] if i+1 < len(chunks) else DUR
-        ev.append(f"Dialogue: 0,{ts(a)},{ts(min(nxt, c[-1][1]+0.9))},A,,0,0,0,,{' '.join(w for w, _ in c).upper()}")
+    for n, c in enumerate(chunks):
+        a = times[c[0]]; nxt = times[chunks[n+1][0]] if n + 1 < len(chunks) else dur
+        ev.append(f"Dialogue: 0,{ts(a)},{ts(min(nxt, times[c[-1]] + 0.9))},A,,0,0,0,,{{\\fscx85\\fscy85\\t(0,110,\\fscx100\\fscy100)}}{' '.join(words[i] for i in c).upper()}")
+    for i, (t, name) in enumerate(st):
+        if name in LABELS:
+            end = st[i+1][0] if i + 1 < len(st) else dur
+            ev.append(f"Dialogue: 0,{ts(t+0.15)},{ts(end)},B,,0,0,0,,{{\\fad(150,100)}}{LABELS[name]}")
     open("alt.ass", "w").write(
         "[Script Info]\nScriptType: v4.00+\nPlayResX: 720\nPlayResY: 1280\n\n[V4+ Styles]\n"
         "Format: Name,Fontname,Fontsize,PrimaryColour,OutlineColour,Bold,BorderStyle,Outline,Alignment,MarginL,MarginR,MarginV\n"
-        "Style: A,DejaVu Sans,52,&H0040D1FF,&H00000000,-1,1,5,2,40,40,270\n\n[Events]\n"
+        "Style: A,DejaVu Sans,52,&H0040D1FF,&H00000000,-1,1,5,2,40,40,270\n"
+        "Style: B,DejaVu Sans,34,&H00FFFFFF,&H90000000,-1,3,8,8,30,30,120\n\n[Events]\n"
         "Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text\n" + "\n".join(ev))
-    subprocess.run(["ffmpeg", "-y", "-framerate", str(FPS), "-i", "kareler/f%04d.png", "-i", AUDIO,
-        "-vf", "ass=alt.ass", "-r", "24", "-c:v", "libx264", "-crf", "19", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-shortest", "deneme.mp4"], check=True)
+    muzik(dur, st)
+    subprocess.run(["ffmpeg", "-y", "-framerate", str(FPS), "-i", "kareler/f%04d.png", "-i", "ses.wav", "-i", "muzik.wav",
+        "-filter_complex", "[0:v]ass=alt.ass,fps=30,format=yuv420p[v];"
+        "[1:a]aresample=48000,apad,asplit=2[s][k];[2:a]aresample=48000,volume=0.85[m];"
+        "[m][k]sidechaincompress=threshold=0.03:ratio=4:attack=20:release=350[d];"
+        "[s][d]amix=inputs=2:duration=shortest:normalize=0,alimiter=limit=0.95[a]",
+        "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-crf", "19", "-c:a", "aac", "-b:a", "192k",
+        "-shortest", "deneme.mp4"], check=True)
 
 # ---------------- sahne yardimcilari ----------------
 def ciz(avatars, part, n):
     import bpy
-    from mathutils import Vector, Matrix
+    from mathutils import Vector, Matrix, Euler
     V = Vector
+    NOW = [0.0]
+    CROWD = []
     S = {}
     M = {}
 
@@ -73,9 +202,16 @@ def ciz(avatars, part, n):
         b.inputs["Metallic"].default_value = metal; b.inputs["Roughness"].default_value = rough
         if emit:
             b.inputs["Emission Color"].default_value = (*color, 1); b.inputs["Emission Strength"].default_value = emit
+        if name.startswith(("demir", "celik", "pirinc", "yaycelik")):     # yuzeyde asinma
+            n2 = nt.nodes.new("ShaderNodeTexNoise"); n2.inputs["Scale"].default_value = 7; n2.inputs["Detail"].default_value = 12
+            mr = nt.nodes.new("ShaderNodeMapRange")
+            mr.inputs["From Min"].default_value, mr.inputs["From Max"].default_value = 0.35, 0.65
+            mr.inputs["To Min"].default_value, mr.inputs["To Max"].default_value = rough*0.6, min(1, rough*1.7)
+            tc2 = nt.nodes.new("ShaderNodeTexCoord"); nt.links.new(tc2.outputs["Object"], n2.inputs["Vector"])
+            nt.links.new(n2.outputs["Fac"], mr.inputs["Value"]); nt.links.new(mr.outputs["Result"], b.inputs["Roughness"])
         if bump or var:
             tc = nt.nodes.new("ShaderNodeTexCoord"); mp = nt.nodes.new("ShaderNodeMapping")
-            mp.inputs["Scale"].default_value = (1, 1, 0.12) if name.startswith("ahsap") else (1, 1, 1)
+            mp.inputs["Scale"].default_value = (0.35, 2.5, 2.5) if name.startswith("ahsap") else (1, 1, 1)
             nz = nt.nodes.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = scale; nz.inputs["Detail"].default_value = 8
             nt.links.new(tc.outputs["Object"], mp.inputs["Vector"]); nt.links.new(mp.outputs["Vector"], nz.inputs["Vector"])
             if bump:
@@ -149,6 +285,8 @@ def ciz(avatars, part, n):
         o = obj("a", l); o.location = loc; look(o, target); return o
 
     def shoot(pos, target, lens, fstop=2.2):
+        T = NOW[0]
+        pos = (pos[0] + 0.012*math.sin(T*2.3), pos[1], pos[2] + 0.009*math.sin(T*3.1))
         cam = sc().camera; cam.location = pos; look(cam, target); cam.data.lens = lens
         cam.data.dof.focus_distance = (V(target) - V(pos)).length; cam.data.dof.aperture_fstop = fstop
 
@@ -189,7 +327,12 @@ def ciz(avatars, part, n):
                 if not c: sys.exit(f"Doku bulunamadi: {m.name}")
                 nt.links.new(c.outputs["Color"], b.inputs["Base Color"])
                 if kind == "opacity": nt.links.new(c.outputs["Alpha"], b.inputs["Alpha"])
-                b.inputs["Roughness"].default_value = 0.55
+                b.inputs["Roughness"].default_value = 0.62 if kind == "body" else 0.48
+                if kind == "head":
+                    b.inputs["Subsurface Weight"].default_value = 0.25
+                    b.inputs["Subsurface Scale"].default_value = 0.012
+                sp = img("specular", True)
+                if sp: nt.links.new(sp.outputs["Color"], b.inputs["Specular IOR Level"])
                 t = img("normal", True)
                 if t:
                     nm = nt.nodes.new("ShaderNodeNormalMap")
@@ -248,7 +391,25 @@ def ciz(avatars, part, n):
         upd()
         root = group(roots + extra, "kisi")
         root.location = pos; root.rotation_euler.z = turn
-        return {"root": root, "face": set_face, "meshes": meshes, "all": new + extra, "arm": arm}
+        base_rot = {}
+        for key in ("Head", "Spine2", "Neck"):
+            pb = bone(key); pb.rotation_mode = "QUATERNION"; base_rot[key] = (pb, pb.rotation_quaternion.copy())
+        seed = len(bpy.data.objects)
+        def life(t, talk=False, **expr):
+            bl = max(0.0, 1 - abs(((t + seed*0.37) % 2.9) - 1.4)/0.09)          # goz kirpma
+            set_face(**dict(expr, eyeblink=bl))
+            for me in meshes:
+                if not me.data.shape_keys: continue
+                for kb in me.data.shape_keys.key_blocks:
+                    low = kb.name.lower()
+                    if low.startswith("aa_vi"):
+                        pick = ("_10_aa", "_13_o", "_11_e", "_01_pp", "_14_u")[int(t*8) % 5]
+                        kb.value = (0.75*abs(math.sin(t*8*math.pi)) + 0.15) if talk and low.endswith(pick) else 0.0
+            move = {"Head": (0.035*math.sin(t*1.7), 0.06*math.sin(t*0.9 + seed), 0.025*math.sin(t*1.3)),
+                    "Neck": (0.015*math.sin(t*1.1), 0, 0), "Spine2": (0.012*math.sin(t*2.1), 0, 0)}
+            for key, (pb, q) in base_rot.items():
+                pb.rotation_quaternion = q @ Euler(move[key]).to_quaternion()
+        return {"life": life, "root": root, "face": set_face, "meshes": meshes, "all": new + extra, "arm": arm}
 
     def cyl(c, r, h, m, seg=32, rot=None):
         v = [(r*math.cos(i*2*math.pi/seg), r*math.sin(i*2*math.pi/seg), z) for z in (-h/2, h/2) for i in range(seg)]
@@ -286,13 +447,15 @@ def ciz(avatars, part, n):
         out = []
         for i, (x, y) in enumerate(spots):
             turn = math.atan2(x, -y) * -1 + math.pi + rnd.uniform(-0.25, 0.25)   # ortaya bak
-            out.append(place(baked[i % len(baked)], (x, y, 0), turn, rnd.uniform(0.93, 1.04)))
+            e = place(baked[i % len(baked)], (x, y, 0), turn, rnd.uniform(0.93, 1.04))
+            CROWD.append((e, turn, rnd.uniform(0, 6.3), rnd.uniform(1.2, 2.6)))
+            out.append(e)
         return out
 
     # ---------------- mekanlar ----------------
     def reset(world=(0.02, 0.022, 0.03)):
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        M.clear()
+        M.clear(); CROWD.clear()
         s = sc()
         cam = obj("cam", bpy.data.cameras.new("cam")); s.camera = cam; cam.data.dof.use_dof = True
         w = bpy.data.worlds.new("w"); s.world = w; w.use_nodes = True
@@ -374,6 +537,9 @@ def ciz(avatars, part, n):
         b = nt.nodes["Principled BSDF"]; b.inputs["Roughness"].default_value = 0.85
         nt.links.new(tc.outputs["Object"], mp.inputs["Vector"]); nt.links.new(mp.outputs["Vector"], br.inputs["Vector"])
         nt.links.new(br.outputs["Color"], b.inputs["Base Color"])
+        bp = nt.nodes.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 0.8; bp.inputs["Distance"].default_value = 0.03
+        bp.invert = True
+        nt.links.new(br.outputs["Fac"], bp.inputs["Height"]); nt.links.new(bp.outputs["Normal"], b.inputs["Normal"])
         box((0, 3.0, 3), (12, 0.2, 7), m, 0)
         box((0, 0, -0.06), (12, 8, 0.1), mat("ahsap_zemin", (0.12, 0.065, 0.028), rough=0.6, var=0.4, scale=7), 0)
         sun = mat("pencere", (1.0, 0.8, 0.5), emit=3.0)
@@ -433,24 +599,74 @@ def ciz(avatars, part, n):
             box((0, -D/2 - 0.09, H + 0.28), (2.8, 0.06, 0.4), stone())
             return ds
 
+    def bolt(pos, r=0.022, m=None):
+        m = m or iron(); rot = (math.pi/2, 0, 0)
+        cyl(pos, r*1.5, 0.008, m, 16, rot); cyl((pos[0], pos[1] - 0.012, pos[2]), r, 0.02, m, 6, rot)
+
+    def sparks(count, mtl):
+        rnd = random.Random(9)
+        return [(tube([(0, 0, 0), (0.05, 0, 0)], 0.004, mtl), V((rnd.uniform(-1, 1), rnd.uniform(-1, 0.2), rnd.uniform(-0.6, 1.4))))
+                for _ in range(count)]
+
+    def burst(sp, origin, t):
+        for i, (o, v) in enumerate(sp):
+            o.hide_render = not (0 <= t < 0.45)
+            if not o.hide_render:
+                o.location = V(origin[i % len(origin)]) + v*t*0.8 + V((0, 0, -2.5*t*t))
+                o.rotation_euler = (v + V((0, 0, -5*t))).to_track_quat("X", "Z").to_euler()
+
     # ---------------- cekimler: her biri update(u, t) dondurur ----------------
     CALM = {}
     SMILE = dict(mouthsmile=0.6)
     GASP = dict(jawopen=0.5, eyewide=0.9, browinnerup=0.9)
 
     def build(name):
-        if name == "acilis":
+        if name == "gokdelen":
+            reset((0.30, 0.36, 0.55))
+            nt = sc().world.node_tree
+            tc = nt.nodes.new("ShaderNodeTexCoord"); sx = nt.nodes.new("ShaderNodeSeparateXYZ"); rp = nt.nodes.new("ShaderNodeValToRGB")
+            nt.links.new(tc.outputs["Generated"], sx.inputs[0]); nt.links.new(sx.outputs["Z"], rp.inputs["Fac"])
+            e = rp.color_ramp.elements; e[0].position, e[0].color = 0.0, (1.0, 0.42, 0.14, 1); e[1].position, e[1].color = 0.75, (0.04, 0.10, 0.32, 1)
+            mid = e.new(0.25); mid.color = (0.75, 0.38, 0.35, 1)
+            nt.links.new(rp.outputs["Color"], nt.nodes["Background"].inputs["Color"])
+            box((0, 40, -0.1), (200, 160, 0.2), mat("yol", (0.025, 0.025, 0.03), rough=0.5), 0)
+            rnd = random.Random(21)
+            glass = [mat(f"cam{i}", c, 0.85, 0.12) for i, c in enumerate(((0.10, 0.18, 0.26), (0.22, 0.22, 0.24), (0.05, 0.09, 0.15)))]
+            stonem = mat("tas", (0.30, 0.22, 0.15), rough=0.7, bump=0.3, scale=3)
+            win = mat("pen", (1.0, 0.72, 0.35), emit=3.0)
+            def tower(x, y, w, h, m):
+                box((x, y, h/2), (w, w, h), m, 0.05)
+                z = 0.6
+                while z < h:
+                    box((x, y - w/2 - 0.01, z), (w*1.01, 0.02, 0.07), iron(), 0)
+                    for k in range(5):
+                        if rnd.random() < 0.28: box((x + (k - 2)*w*0.18, y - w/2 - 0.015, z + 0.22), (w*0.11, 0.015, 0.24), win, 0)
+                    z += 0.75
+                for k in range(-2, 3): box((x + k*w*0.2, y - w/2 - 0.02, h/2), (0.05, 0.03, h), iron(), 0)
+                box((x, y, h + 0.4), (w*0.65, w*0.65, 0.8), m, 0.05); box((x, y, h + 1.4), (w*0.3, w*0.3, 1.2), iron(), 0.02)
+                tube([(x, y, h + 2), (x, y, h + 4.5)], 0.05, steel())
+            tower(0, 14, 4.0, 30, glass[0])
+            for i in range(34):
+                x = rnd.uniform(3.5, 22)*rnd.choice((-1, 1)); y = rnd.uniform(2, 40)
+                tower(x, y, rnd.uniform(1.8, 3.4), rnd.uniform(6, 22), rnd.choice(glass + [stonem]))
+            sl = bpy.data.lights.new("g", "SUN"); sl.energy = 4.0; sl.color = (1.0, 0.68, 0.38)
+            so = obj("g", sl); so.rotation_euler = (1.2, 0, -0.9)
+            def f(u, t):
+                k = ease(u)
+                shoot(lerp((5.0, -15.0, 2.0), (-2.0, -17.0, 27.0), k), lerp((0, 10, 7.0), (0, 14, 30.0), k), 28, 8)
+            return f
+        if name == "salon":
             hall(); hoist(2.4); crowd(SPOTS)
-            return lambda u, t: shoot(lerp((2.6, -10.5, 3.6), (1.0, -8.0, 3.0), ease(u)), (0, 0, 2.4), 36, 3.0)
+            return lambda u, t: shoot(lerp((2.6, -10.5, 3.6), (0.8, -7.4, 2.8), ease(u)), (0, 0, 2.4), 36, 3.0)
         if name == "platform":
             hall(); hoist(2.4); crowd(SPOTS)
             return lambda u, t: shoot(lerp((-1.5, -5.4, 0.9), (-0.7, -4.6, 1.4), ease(u)), lerp((0, 0, 2.2), (0, 0, 3.4), ease(u)), 38)
         if name == "emir":
             hall(); g, lg, man = hoist(2.4, pose="emret")
             def f(u, t):
-                talking = 3.1 < t < 4.4
-                man["face"](jawopen=0.25*abs(math.sin(t*11)) if talking else 0.0, browdown=0.5 if talking else 0.15)
-                shoot(lerp((0.9, -3.6, 3.7), (0.45, -2.6, 3.95), ease(u)), (0.05, -0.05, 3.85), 55)
+                talking = u > 0.62
+                man["life"](t, talk=talking, browdown=0.45 if talking else 0.1, mouthsmile=0.0 if talking else 0.2)
+                shoot(lerp((0.9, -3.6, 3.7), (0.3, -2.1, 4.0), ease(u)), (0.05, -0.05, 3.9), 55)
             return f
         if name == "neden":
             hall(); g, lg, man = hoist(2.4)
@@ -460,7 +676,7 @@ def ciz(avatars, part, n):
             brickroom(); bench(0.15, -0.35)
             man = person("Business_Male_01", "is", pos=(0.1, 0.18, 0), face=CALM)
             def f(u, t):
-                man["root"].rotation_euler.z = 0.06*math.sin(t*2.2)
+                man["root"].rotation_euler.z = 0.06*math.sin(t*2.2); man["life"](t, browdown=0.35)
                 shoot(lerp((1.9, -3.9, 1.9), (0.9, -3.0, 1.7), ease(u)), (0, 0, 1.22), 45)
             return f
         if name in ("yuk", "kopma"):
@@ -501,6 +717,11 @@ def ciz(avatars, part, n):
             leaves = [(tube([(0, 0, 0)]*25, 0.017, mat("yaycelik", (0.16, 0.18, 0.22), 1.0, 0.3)), i) for i in range(4)]
             clamp = box((0, -0.02, 0), (0.15, 0.13, 0.17), iron())
             pawl = [(box((0, -0.02, 0), (0.11, 0.1, 0.06), mat("uc", (0.55, 0.07, 0.03), 0.7, 0.35), 0.012), s) for s in (-1, 1)]
+            for x in (-0.55, -0.3, 0.3, 0.55): bolt((x, -0.085, -0.34))
+            for x in (-0.6, 0.6): bolt((x, -0.235, -1.1), 0.018)
+            for sx in (-0.92, 0.92):
+                for i in range(-6, 7): bolt((sx, -0.06, i*0.38), 0.018)
+            sp = sparks(30, mat("kivilcim", (1.0, 0.55, 0.12), emit=25))
             ring = tube([(0.06*math.cos(a/16*2*math.pi), -0.02, 0.06*math.sin(a/16*2*math.pi)) for a in range(17)], 0.017, iron())
             whole = group(rope(0, -0.02, 0, 2.6, 0.026, turns=7), "ip")
             area((-2.2, -2.6, 1.8), 110, 1.2, (1.0, 0.86, 0.65), (0, 0, 0)); area((1.8, -1.5, -0.6), 35, 0.8, (0.6, 0.72, 1.0), (0, 0, 0))
@@ -517,27 +738,29 @@ def ciz(avatars, part, n):
                 return top + 0.17
             if name == "yay":
                 def f(u, t):
-                    b = ease((t - 3.6)/1.6)
+                    b = ease((u - 0.5)/0.3)
                     z = shape(b); whole.location.z = z
                     shoot(lerp((1.2, -4.3, 0.7), (0.45, -3.3, 0.25), ease(u)), (0, 0, 0.0), 52, 2.8)
                 return f
             def f(u, t):
                 rel = ease((t - 0.85)/0.35)
                 z = shape(1 - rel); whole.location.z = z + rel*0.6 + max(0, t - 1.2)*0.5
-                zoom = ease((t - 2.2)/1.4)
-                shoot(lerp((0.3, -3.3, 0.2), (0.35, -1.6, -0.05), zoom), lerp((0, 0, 0), (0.62, 0, -0.18), zoom), 52, 2.8)
+                zoom = ease((t - 1.5)/1.0)
+                burst(sp, [(-0.79, -0.08, -0.15), (0.79, -0.08, -0.15)], t - 1.2)
+                shake = 0.02*math.sin(t*60)*math.exp(-(t - 1.2)*7) if t > 1.2 else 0
+                shoot(lerp((0.3, -3.3, 0.2), (0.4, -1.45, -0.05), zoom), lerp((0, 0, shake), (0.66, 0, -0.18 + shake), zoom), 52, 2.8)
             return f
         if name == "yalniz":
             brickroom(); hoist(0.0, otis=False)
             man = person("Business_Male_01", "dur", pos=(-0.15, -0.9, 0))
-            man["face"](mouthfrown=0.8, browinnerup=0.7)
-            return lambda u, t: shoot(lerp((0.6, -3.4, 1.7), (1.5, -6.2, 2.6), ease(u)), (0, 0, 1.2), 42)
+            return lambda u, t: man["life"](t, mouthfrown=0.8, browinnerup=0.7) or shoot(lerp((0.6, -3.4, 1.7), (1.5, -6.2, 2.6), ease(u)), (0, 0, 1.2), 42)
         if name == "fuar":
             hall(); g, lg, man = hoist(0.02, face=SMILE); crowd(SPOTS)
             def f(u, t):
-                z = 0.02 + 2.38*ease((t - 1.6)/1.9)
+                z = 0.02 + 2.38*ease((u - 0.25)/0.7)
                 g.location.z = z; lg.location.z = z + 2.3; lg.scale.z = (7.0 - z - 2.3)/(7.0 - 2.32)
-                shoot((2.4, -7.0, 2.6), lerp((0, 0, 1.5), (0, 0, 3.0), ease((t - 1.6)/1.9)), 38, 2.8)
+                man["life"](t, mouthsmile=0.6)
+                shoot((2.4, -7.0, 2.6), lerp((0, 0, 1.5), (0, 0, 3.0), ease((u - 0.25)/0.7)), 38, 2.8)
             return f
         if name == "balta":
             hall(); g, lg, man = hoist(2.4, otis=False)
@@ -563,6 +786,7 @@ def ciz(avatars, part, n):
             crowd([(-0.55, -1.6), (0.5, -1.9), (-1.35, -1.0), (1.3, -1.15), (0.0, -0.9), (-2.1, -0.4), (2.1, -0.5)] + SPOTS[4:], gasp=True)
             for o in sc().collection.objects:
                 if o.name.startswith("kalabalik"): o.rotation_euler.z = random.Random(o.name).uniform(-0.3, 0.3)
+            CROWD.clear()
             return lambda u, t: shoot(lerp((0.35, -5.2, 1.75), (0.2, -4.3, 1.7), ease(u)), (0, -1.2, 1.5), 55, 2.0)
         if name == "durdu":
             hall(); g, lg, man = hoist(2.4, face=GASP); crowd(SPOTS)
@@ -570,7 +794,7 @@ def ciz(avatars, part, n):
             def f(u, t):
                 drop = 0.22*min(1, max(0, t - 0.9)/0.35)**2
                 g.location.z = 2.4 - drop
-                if t > 2.9: man["face"](**SMILE)
+                man["life"](t, **(SMILE if t > 2.0 else GASP))
                 shake = 0.012*math.sin((t - 1.25)*40)*math.exp(-(t - 1.25)*6) if t > 1.25 else 0
                 shoot(lerp((1.3, -5.0, 2.9), (0.6, -3.8, 3.2), ease(u)), (0, 0, 3.25 + shake), 45, 2.6)
             return f
@@ -634,35 +858,86 @@ def ciz(avatars, part, n):
                     k = ease((u*1.15 - d)/0.6); g.location.z = -h*0.75*(1 - k)
                 shoot((3.0, -17.0, 5.0 + 3*u), (0, 6, 4.0 + 2.5*u), 35, 8)
             return f
-        if name == "halat":
-            modern()
-            return lambda u, t: shoot(lerp((0.9, -2.6, 2.9), (-0.5, -2.2, 3.7), ease(u)), (0, 0, 3.15), 55)
-        if name == "fren":
-            modern()
-            BZ = -0.33
+        if name == "regulator":
+            reset((0.02, 0.022, 0.03))
+            box((0, 0.9, 0), (8, 0.2, 8), stone(), 0)
             red = mat("fren", (0.55, 0.06, 0.03), 0.6, 0.35)
-            wedges = [(box((-1.09 + s*0.11, 0.055, BZ), (0.065, 0.06, 0.2), red, 0.012), s) for s in (-1, 1)]
-            box((-0.90, 0.06, BZ), (0.13, 0.16, 0.28), iron()); box((-0.93, 0.06, -0.19), (0.08, 0.14, 0.07), iron())
-            area((-0.5, -0.8, -0.35), 30, 0.5, (1.0, 0.9, 0.8), (-1.09, 0.06, BZ))
+            box((0, 0.35, 0), (0.16, 0.5, 0.16), iron()); box((0, 0.6, -0.75), (0.9, 0.5, 0.14), iron())
+            for x in (-0.3, 0.3): bolt((x, 0.33, -0.75), 0.035, steel())
+            parts = []
+            for rr, m, th in ((0.5, steel(), 0.035), (0.44, iron(), 0.018), (0.12, steel(), 0.04)):
+                parts.append(tube([(rr*math.cos(i/48*6.2832), 0, rr*math.sin(i/48*6.2832)) for i in range(49)], th, m))
+            for i in range(6):
+                an = i*math.pi/3
+                parts.append(tube([(0, 0.02, 0), (0.47*math.cos(an), 0.02, 0.47*math.sin(an))], 0.022, iron()))
+            parts.append(cyl((0, -0.03, 0), 0.075, 0.12, brass(), 24, (math.pi/2, 0, 0)))
+            wheel = group(parts, "kasnak")
+            arms = [(tube([(0, 0, 0), (0.1, 0, 0)], 0.028, brass()), cyl((0, 0, 0), 0.085, 0.09, red, 24, (math.pi/2, 0, 0)), i) for i in range(2)]
+            spring = tube([(0, 0, 0)]*60, 0.009, steel())
+            cab = mat("halatc", (0.3, 0.3, 0.32), 1.0, 0.4)
+            ropes = group(rope(-0.52, 0, -3, 0.0, 0.022, cab, 16) + rope(0.52, 0, -3, 0.0, 0.022, cab, 16), "ip2")
+            jaw = box((0.82, -0.02, -0.72), (0.14, 0.14, 0.34), red, 0.02); bolt((0.82, -0.1, -0.62), 0.025, steel())
+            area((-1.8, -2.4, 1.6), 100, 1.0, (1.0, 0.9, 0.75), (0, 0, 0)); area((1.8, -1.2, -0.8), 40, 0.7, (0.55, 0.7, 1.0), (0, 0, 0))
             def f(u, t):
-                c = ease((t - 0.8)/0.35)
-                for o, s in wedges: o.location.x = -1.09 + s*(0.11 - 0.068*c)
-                shoot(lerp((-0.2, -2.1, -0.65), (-0.6, -1.4, -0.45), u), (-1.04, 0.06, BZ), 60, 2.8)
+                trip = ease((u - 0.72)/0.12)
+                x = min(u, 0.78); ang = -(x*5 + x*x*22)
+                wheel.rotation_euler.y = -ang
+                out = 0.17 + 0.23*ease((u - 0.25)/0.5)
+                tips = []
+                for bar, ball, i in arms:
+                    an = ang + i*math.pi
+                    p = V((out*math.cos(an), -0.1, out*math.sin(an))); tips.append(p)
+                    setpts(bar, [(0, -0.09, 0), tuple(p)]); ball.location = p
+                a, b = tips
+                setpts(spring, [tuple(a.lerp(b, i/59) + V((0, -0.035*math.cos(i*1.6), 0.035*math.sin(i*1.6)))) for i in range(60)])
+                jaw.location.x = 0.82 - 0.22*trip
+                ropes.location.z = (x*5 + x*x*22)*0.52 % 0.09
+                shoot(lerp((0.9, -2.6, 0.5), (0.5, -1.9, -0.1), ease(u)), lerp((0, 0, 0), (0.4, 0, -0.3), ease((u - 0.55)/0.25)), 55 - 12*ease((u - 0.55)/0.25), 2.8)
             return f
-        if name == "kapi":
-            ds = modern(doors=True)
+        if name == "fren":
+            reset((0.02, 0.022, 0.03))
+            box((0, 0.5, 0), (8, 0.2, 10), stone(), 0)
+            red = mat("fren", (0.55, 0.06, 0.03), 0.6, 0.35)
+            rail = [box((0, 0, 0), (0.07, 0.16, 10), steel(), 0.006), box((0, 0.11, 0), (0.26, 0.05, 10), steel(), 0.006)]
+            marks = []
+            for i in range(-14, 15):
+                marks.append(box((0, 0.14, i*0.4), (0.4, 0.04, 0.09), iron()))
+                for x in (-0.16, 0.16): marks.append(box((x, 0.11, i*0.4), (0.05, 0.05, 0.05), iron()))
+            wedges = []
+            for sd in (-1, 1):
+                me = bpy.data.meshes.new("w")
+                prof = [(0.0, -0.22), (0.14*sd, -0.22), (0.06*sd, 0.22), (0.0, 0.22)]
+                vs = [(x, y, z) for y in (-0.09, 0.07) for x, z in prof]
+                me.from_pydata(vs, [], [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)])
+                me.materials.append(red); w = obj("w", me)
+                md = w.modifiers.new("b", "BEVEL"); md.width = 0.012
+                wedges.append((w, sd))
+                box((sd*0.27, -0.01, 0.02), (0.14, 0.2, 0.52), iron(), 0.02, (0, -sd*0.16, 0))
+                for z in (-0.18, 0.2): bolt((sd*0.28, -0.125, z), 0.028, steel())
+            box((0, -0.01, -0.34), (0.7, 0.18, 0.1), iron(), 0.02)
+            rods = [tube([(sd*0.1, -0.1, -0.2), (sd*0.1, -0.1, -1.6)], 0.016, steel()) for sd in (-1, 1)]
+            sp = sparks(40, mat("kivilcim", (1.0, 0.55, 0.12), emit=25))
+            area((-1.6, -2.0, 1.2), 70, 0.9, (1.0, 0.9, 0.75), (0, 0, 0)); area((1.6, -1.2, -0.9), 35, 0.7, (0.55, 0.7, 1.0), (0, 0, 0))
             def f(u, t):
-                c = ease((t - 0.7)/1.1)
-                for d, s in ds: d.location.x = s*(1.38 - 0.93*c)
-                shoot(lerp((0.25, -5.2, 1.5), (0.1, -4.4, 1.45), ease(u)), (0, -0.5, 1.25), 45, 2.8)
+                c = ease((t - 0.5)/0.4)
+                for w, sd in wedges: w.location = (sd*(0.11 - 0.073*c), 0, -0.1 + 0.1*c)
+                for o, sd in zip(rods, (-1, 1)): o.location = (-sd*0.066*c, 0, 0.1*c)
+                slide = 2.5*min(t, 0.9) - 1.25*min(t, 0.9)**2
+                for o in marks:
+                    if "z0" not in o: o["z0"] = o.location.z
+                    o.location.z = o["z0"] + slide % 0.4
+                burst(sp, [(-0.05, -0.1, 0.1), (0.05, -0.1, 0.1), (-0.05, -0.1, -0.15), (0.05, -0.1, -0.15)], (t - 0.8)*0.8)
+                shake = 0.012*math.sin(t*55)*math.exp(-(t - 0.9)*5) if t > 0.9 else 0
+                shoot(lerp((-0.9, -2.0, 0.35), (-0.4, -1.35, 0.1), ease(u)), (0, 0, shake), 55, 2.8)
             return f
         if name == "final":
             hall(); g, lg, man = hoist(2.4, face=SMILE); crowd(SPOTS)
-            return lambda u, t: shoot(lerp((0.35, -2.3, 3.9), (1.6, -6.0, 3.2), ease(u)), lerp((0, -0.08, 4.0), (0, 0, 3.0), ease(u)), 45)
+            return lambda u, t: man["life"](t, mouthsmile=0.65) or shoot(lerp((0.35, -2.3, 3.9), (1.6, -6.0, 3.2), ease(u)), lerp((0, -0.08, 4.0), (0, 0, 3.0), ease(u)), 45)
         sys.exit("Sahne yok: " + name)
 
     os.makedirs("kareler", exist_ok=True)
-    total = int(DUR*FPS) + 1
+    _, DUR, SHOTS = timing()
+    total = int(DUR*FPS)
     ends = [s for s, _ in SHOTS[1:]] + [DUR]
     frames = range(part, total, n)
     if os.environ.get("ONIZLE"):
@@ -674,6 +949,10 @@ def ciz(avatars, part, n):
         if i != cur:
             cur = i; update = build(SHOTS[i][1])
         t = T - SHOTS[i][0]
+        NOW[0] = T
+        for e, turn, ph, sp in CROWD:
+            if e.name in bpy.data.objects:
+                e.rotation_euler.z = turn + 0.09*math.sin(T*sp + ph); e.rotation_euler.x = 0.012*math.sin(T*sp*1.4 + ph)
         update(min(1.0, t/(ends[i] - SHOTS[i][0])), t)
         sc().render.filepath = os.path.abspath(f"kareler/f{f:04d}.png")
         bpy.ops.render.render(write_still=True)
@@ -682,4 +961,5 @@ def ciz(avatars, part, n):
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a[0] == "montaj": montaj()
+    elif a[0] == "ses": ses()
     else: ciz(a[1], int(a[2]), int(a[3]))
