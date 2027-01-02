@@ -115,10 +115,10 @@ jobs:
   ciz:
     needs: [ses, duzelt]
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 180
     strategy:
       matrix:
-        parca: [0, 1, 2]
+        parca: [0, 1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v5
         with: {persist-credentials: false}
@@ -144,7 +144,7 @@ jobs:
           done
           git -C rb sparse-checkout set --no-cone "${P[@]}"
       - run: python sahne.py sina rb/Assets/Avatars
-      - run: python sahne.py ciz rb/Assets/Avatars ${{ matrix.parca }} 3
+      - run: python sahne.py ciz rb/Assets/Avatars ${{ matrix.parca }} 6
       - uses: actions/upload-artifact@v6
         with:
           name: kareler-${{ matrix.parca }}

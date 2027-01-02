@@ -27,5 +27,5 @@ jobs:
       actions: read
     with:
       ayni: true
-      gizlilik: ${{ vars.GIZLILIK || 'private' }}
+      gizlilik: ${{ vars.GIZLILIK || 'auto' }}
     secrets: inherit

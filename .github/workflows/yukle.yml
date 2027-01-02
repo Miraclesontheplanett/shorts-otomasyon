@@ -68,10 +68,25 @@ jobs:
           print(f"Kontrol tamam: {dur:.1f} sn, siyah {black:.1f} sn")
           PY
           python3 -I kontrol.py
+      - name: Gizlilik (ilk video gizli, sonrakiler herkese acik)
+        id: gizli
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISTENEN: ${{ inputs.gizlilik }}
+        run: |
+          SECIM="$ISTENEN"
+          if [ "$SECIM" = "auto" ]; then
+            ONCEKI=$(gh run list --workflow otomatik.yml --status success --limit 1 --json databaseId -q 'length')
+            if [ "$ONCEKI" = "0" ]; then SECIM=private; else SECIM=public; fi
+          fi
+          case "$SECIM" in private|unlisted|public) ;; *) echo "GIZLILIK yanlis: $SECIM"; exit 1;; esac
+          echo "Gizlilik: $SECIM" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "secim=$SECIM" >> "$GITHUB_OUTPUT"
       - name: Buffer ile YouTube'a gonder
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
-          GIZLILIK: ${{ inputs.gizlilik }}
+          GIZLILIK: ${{ steps.gizli.outputs.secim }}
         run: |
           cat > yukle.py <<'PY'
           import base64, json, os, time, urllib.request, urllib.error
