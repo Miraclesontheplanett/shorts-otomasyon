@@ -84,6 +84,24 @@ def download(scenes, cat):
         except Exception as e: print("Model alinamadi", aid, e, flush=True)
 
 # ---------------- sahne kodu ----------------
+CHECKLIST = """COMMON MISTAKES TO AVOID:
+- Floating or intersecting parts: every part rests on the ground or touches its support; compute positions from sizes.
+- Subject too small or cut off: it fills about 60% of frame width for the WHOLE camera move and stays inside the frame.
+- Captions cover the bottom quarter of the frame: keep the subject in the middle and upper middle.
+- The picture must show exactly what the line says, understandable with the sound off; one clear subject per scene.
+- Nothing blocks the camera; the camera is never inside an object or behind a wall (keep |x|<4.5 and -5.5<y<4 indoors).
+- Too dark or blown out: subject must contrast with the background; light night scenes with k.light.
+- Repetition: neighbouring scenes differ in distance, angle or place. Something moves in every scene.
+- No written text, logos or flags made of shapes. Do not build humans or animals from simple shapes."""
+
+def light_check(png):
+    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", png, "-vf", "scale=36:64,format=gray", "-f", "rawvideo", "-"],
+                         capture_output=True, check=True).stdout
+    mean = sum(raw)/len(raw); spread = (sum((v - mean)**2 for v in raw)/len(raw))**.5
+    if mean < 35: return "frame is far too dark"
+    if mean > 215: return "frame is blown out"
+    if spread < 14: return "frame looks empty or flat, subject barely visible"
+
 API_DOC = """Write, for each scene, the Python source of `def build(k):` that creates a scene specific to its line.
 Available names: bpy, bmesh, math, random, Vector, Matrix, Euler, Quaternion. No imports, files or network.
 Helper k (Z is up, metres, ground z=0, camera on the -Y side):
@@ -93,7 +111,7 @@ Helper k (Z is up, metres, ground z=0, camera on the -Y side):
  k.cone(pos,radius,height,mat,rot)  k.torus(pos,diameter,thickness,mat,rot)  k.gear(pos,radius,width,mat,rot)
  k.pipe(points,radius,mat)   smooth rod or cable through points       (all return a bpy object)
  k.model(asset_id,pos,size)  ready realistic model; pos = bottom centre, size = longest side; may return None
- k.person(sex,pos,turn,action)  realistic adult in modern business clothes; actions: """ + " ".join(ACTIONS) + """
+ k.person(sex,pos,turn,action)  realistic adult in business clothes (use for any era, whenever the story has a person); actions: """ + " ".join(ACTIONS) + """
  k.light(pos,energy,size,color,look)   k.camera(start,end,look,lens)  (required)
 build may return update(u, t): u goes 0..1 over the scene, t is seconds. Move objects there; recompute from u every
 call, never accumulate. Keep it under 400 objects. You may build meshes with bmesh for better shapes.
@@ -122,6 +140,7 @@ def write_code(scenes, cat):
 Return JSON {{"scenes":[{{"i":index,"assets":[model ids used, from MODELS],"code":"def build(k): ..."}}]}}
 EXAMPLE:
 {EXAMPLE}
+{CHECKLIST}
 MODELS: {" ".join(sorted(cat))}
 SCENES: {json.dumps(lines)}"""}])
         except SystemExit as e:
@@ -147,8 +166,9 @@ Use a ready model from MODELS whenever one fits: real detailed objects look far 
 with several fitting models. Only build from shapes what MODELS does not have, using 8-60 touching parts that form a
 recognisable thing; never floating random blocks. Animate what the line describes. Keep the subject in the centre of a
 narrow vertical frame and fill it. Vary place, distance and angle; scene 1 is a striking close view. Use "studio" for
-mechanism close-ups. People wear modern business suits, so leave them out where that would look wrong.
+mechanism close-ups. People wear modern business suits; still include them whenever the story has a person, also in historical stories.
 No blood, injuries or disasters.
+{CHECKLIST}
 MODELS: {names}"""
 
 def plan(path=None):
@@ -195,11 +215,14 @@ def duzelt():
 well framed and lit, nothing floating, professional). Rewrite the code of the weakest or crashed scenes (score under 7,
 at most 8 scenes). Return JSON {{"scores":[one integer per scene],"fixes":[{{"i":index,"assets":[ids],"code":"def build(k): ..."}}]}}
 {API_DOC}
+{CHECKLIST}
 MODELS: {" ".join(sorted(cat))}"""}]
     for i, (f, sc) in enumerate(zip(frames, scenes)):
         jpg = f[:-4] + ".jpg"
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", f, jpg], check=True)
-        parts.append({"text": f"SCENE {i}\nLINE: {sc['line']}\nERROR: {errors.get(str(i), 'none')}\nCODE:\n{sc.get('code', 'none')}"})
+        warn = light_check(f)
+        if warn: print("Sahne", i, "uyari:", warn, flush=True)
+        parts.append({"text": f"SCENE {i}\nLINE: {sc['line']}\nMEASURED PROBLEM (must fix): {warn or 'none'}\nERROR: {errors.get(str(i), 'none')}\nCODE:\n{sc.get('code', 'none')}"})
         with open(jpg, "rb") as img: parts.append({"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(img.read()).decode()}})
     try: review = ask(parts)
     except SystemExit as e:
