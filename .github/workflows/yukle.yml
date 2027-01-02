@@ -1,0 +1,107 @@
+name: yukle
+on:
+  workflow_dispatch:
+    inputs:
+      gizlilik:
+        description: "private = gizli (ilk deneme icin)"
+        type: choice
+        options: [private, unlisted, public]
+        default: private
+permissions:
+  contents: read
+  actions: read
+jobs:
+  yukle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Son biten videoyu al
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ID=$(gh run list --workflow video.yml --status success --limit 1 --json databaseId -q '.[0].databaseId')
+          test -n "$ID" || { echo "Once video calismasi yesil olmali"; exit 1; }
+          gh run download "$ID" -n deneme-video
+      - name: Buffer ile YouTube'a gonder
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          GIZLILIK: ${{ inputs.gizlilik }}
+        run: |
+          cat > yukle.py <<'PY'
+          import base64, json, os, time, urllib.request, urllib.error
+
+          TITLE = "Why does New York shoot straight into the sky?"
+          TEXT = """In 1854 Elisha Otis ordered the rope holding his platform to be cut. Here is what happened next.
+
+          Sources:
+          https://www.asme.org/topics-resources/content/elisha-graves-otis
+          https://time.com/4700084/elevator-patent-history-otis-safety
+          https://science.howstuffworks.com/science-vs-myth/everyday-myths/question730.htm
+
+          #Shorts #history #NewYork"""
+
+          KEY = os.environ["BUFFER_API_KEY"]
+
+          def call(url, data, headers):
+              headers = {"Authorization": f"Bearer {KEY}", "User-Agent": "fizzlemind", **headers}
+              try:
+                  return json.load(urllib.request.urlopen(urllib.request.Request(url, data, headers), timeout=600))
+              except urllib.error.HTTPError as e:
+                  raise SystemExit(f"Hata {e.code}: {e.read().decode()[:1500]}")
+
+          def gql(query, variables=None):
+              r = call("https://api.buffer.com", json.dumps({"query": query, "variables": variables or {}}).encode(),
+                       {"Content-Type": "application/json"})
+              if r.get("errors"):
+                  raise SystemExit("Buffer hatasi: " + json.dumps(r["errors"])[:1500])
+              return r["data"]
+
+          channel = None
+          for org in gql("query { account { organizations { id } } }")["account"]["organizations"]:
+              q = "query($i: ChannelsInput!) { channels(input: $i) { id service } }"
+              for c in gql(q, {"i": {"organizationId": org["id"]}})["channels"]:
+                  if c["service"] == "youtube":
+                      channel, org_id = c["id"], org["id"]
+          if not channel:
+              raise SystemExit("Buffer hesabinda YouTube kanali bagli degil")
+
+          video = open("deneme.mp4", "rb").read()
+          if len(video) > 100_000_000:
+              raise SystemExit("Video 100 MB'dan buyuk")
+          b64 = lambda s: base64.b64encode(s.encode()).decode()
+          asset = call("https://uploads.buffer.com/uploads", video, {
+              "Tus-Resumable": "1.0.0", "Content-Type": "application/offset+octet-stream",
+              "Upload-Length": str(len(video)),
+              "Upload-Metadata": f"filename {b64('fizzlemind.mp4')},organizationId {b64(org_id)}"})
+          print("Video Buffer'a yuklendi:", asset.get("status"), flush=True)
+          for _ in range(30):
+              if asset.get("status") == "ready":
+                  break
+              time.sleep(20)
+              found = gql("query($i: AssetsInput!) { assets(input: $i) { edges { node { id status } } } }",
+                          {"i": {"organizationId": org_id}})["assets"]["edges"]
+              asset["status"] = next((e["node"]["status"] for e in found if e["node"]["id"] == asset["id"]), "processing")
+
+          post = {"channelId": channel, "text": TEXT, "schedulingType": "automatic", "mode": "shareNow",
+                  "assets": [{"video": {"id": asset["id"]}}],
+                  "metadata": {"youtube": {"title": TITLE, "categoryId": "27",
+                                           "privacy": os.environ["GIZLILIK"], "madeForKids": False}}}
+          r = gql("""mutation($input: CreatePostInput!) { createPost(input: $input) {
+                       __typename ... on PostActionSuccess { post { id } } ... on MutationError { message } } }""",
+                  {"input": post})["createPost"]
+          if r["__typename"] != "PostActionSuccess":
+              raise SystemExit("Buffer reddetti: " + r.get("message", r["__typename"]))
+          pid = r["post"]["id"]
+          print("Gonderi olusturuldu:", pid, flush=True)
+          for _ in range(30):
+              time.sleep(20)
+              p = gql("query($i: PostInput!) { post(input: $i) { status externalLink error { message } } }",
+                      {"i": {"id": pid}})["post"]
+              print("Durum:", p["status"], flush=True)
+              if p["status"] == "sent":
+                  print("YouTube linki:", p.get("externalLink")); break
+              if p["status"] == "error":
+                  raise SystemExit("YouTube'a gonderilemedi: " + str(p.get("error")))
+          PY
+          python3 yukle.py
