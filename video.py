@@ -228,11 +228,17 @@ def montaj():
         if name in LABELS:
             end = st[i+1][0] if i + 1 < len(st) else dur
             ev.append(f"Dialogue: 0,{ts(t+0.15)},{ts(end)},B,,0,0,0,,{{\\fad(150,100)}}{LABELS[name]}")
+    kapak = "WHY SO TALL?"                       # ilk saniyede gorunen kapak yazisi
+    if os.path.exists("yayin.json"):
+        with open("yayin.json", encoding="utf-8") as f: kapak = json.load(f).get("kapak", "")
+    kapak = kapak.replace("{", "").replace("}", "").replace("\n", " ").upper()
+    if kapak: ev.append(f"Dialogue: 1,{ts(0)},{ts(1.3)},C,,0,0,0,,{{\\fad(0,200)}}{kapak}")
     open("alt.ass", "w").write(
         "[Script Info]\nScriptType: v4.00+\nPlayResX: 720\nPlayResY: 1280\n\n[V4+ Styles]\n"
         "Format: Name,Fontname,Fontsize,PrimaryColour,OutlineColour,Bold,BorderStyle,Outline,Alignment,MarginL,MarginR,MarginV\n"
         "Style: A,DejaVu Sans,52,&H0040D1FF,&H00000000,-1,1,5,2,40,40,270\n"
-        "Style: B,DejaVu Sans,34,&H00FFFFFF,&H90000000,-1,3,8,8,30,30,120\n\n[Events]\n"
+        "Style: B,DejaVu Sans,34,&H00FFFFFF,&H90000000,-1,3,8,8,30,30,120\n"
+        "Style: C,DejaVu Sans,76,&H00FFFFFF,&H00000000,-1,1,7,8,50,50,250\n\n[Events]\n"
         "Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text\n" + "\n".join(ev))
     muzik(dur, st)
     at = {n: t for t, n in st}
