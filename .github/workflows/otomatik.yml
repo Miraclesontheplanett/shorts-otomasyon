@@ -6,7 +6,73 @@ on:
 concurrency:
   group: otomatik
 jobs:
+  durum:                         # ilk video (Otis) yayinlandi mi?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      ilk: ${{ steps.bak.outputs.ilk }}
+      hazir: ${{ steps.bak.outputs.hazir }}
+    steps:
+      - uses: actions/checkout@v5
+        with: {ref: "${{ github.ref_name }}"}
+      - id: bak
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -f otis-yayinlandi.txt ]; then echo "ilk=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "ilk=true" >> "$GITHUB_OUTPUT"
+          ID=$(gh run list --workflow video.yml --status success --limit 1 --json databaseId -q '.[0].databaseId')
+          N=0
+          if [ -n "$ID" ]; then
+            N=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ID/artifacts" -q '[.artifacts[] | select(.name=="deneme-video" and .expired==false)] | length')
+          fi
+          if [ "$N" -gt 0 ]; then echo "hazir=true" >> "$GITHUB_OUTPUT"; echo "Hazir Otis videosu kullanilacak"
+          else echo "hazir=false" >> "$GITHUB_OUTPUT"; echo "Otis videosu yeniden cizilecek"; fi
+
+  # ---------- ilk calisma: Otis videosu, GIZLI ----------
+  otis:
+    needs: durum
+    if: needs.durum.outputs.ilk == 'true' && needs.durum.outputs.hazir != 'true'
+    uses: ./.github/workflows/video.yml
+    permissions:
+      contents: read
+    secrets: inherit
+  yukle_otis:                    # adi "yukle" ile baslamali (tekrar.yml bunu tekrarlamaz)
+    needs: [durum, otis]
+    if: ${{ !cancelled() && needs.durum.outputs.ilk == 'true' && needs.otis.result != 'failure' }}
+    uses: ./.github/workflows/yukle.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      ayni: ${{ needs.otis.result == 'success' }}
+      kaynak: video.yml
+      gizlilik: private
+    secrets: inherit
+  isaret:                        # bir daha Otis yuklenmesin
+    needs: yukle_otis
+    if: ${{ !cancelled() && needs.yukle_otis.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with: {ref: "${{ github.ref_name }}"}
+      - run: |
+          date > otis-yayinlandi.txt
+          git config user.name "fizzlemind-bot"
+          git config user.email "fizzlemind-bot@users.noreply.github.com"
+          git add otis-yayinlandi.txt
+          git commit -m "Otis videosu yuklendi" && git pull --rebase && git push
+
+  # ---------- sonraki calismalar: yeni konu, HERKESE ACIK ----------
   senaryo:
+    needs: durum
+    if: needs.durum.outputs.ilk == 'false'
     uses: ./.github/workflows/senaryo.yml
     permissions:
       contents: write
@@ -27,5 +93,5 @@ jobs:
       actions: read
     with:
       ayni: true
-      gizlilik: ${{ vars.GIZLILIK || 'auto' }}
+      gizlilik: ${{ vars.GIZLILIK || 'public' }}
     secrets: inherit
