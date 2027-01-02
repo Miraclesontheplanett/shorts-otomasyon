@@ -1,7 +1,10 @@
 """Fizzlemind genel sahne sistemi: herhangi bir senaryoyu video yapar.
-  python sahne.py plan [senaryolar/x.json] | ses | kontrol <Avatars> | ciz <Avatars> <parca> <sayi> | montaj
-Gemini kod degil yalnizca VERI (plan.json) uretir; cizimi bu dosya yapar."""
-import sys, os, glob, json, math, random, re, subprocess, time, base64, urllib.request, urllib.error
+  python sahne.py plan [senaryolar/x.json] | ses | onizle <Avatars> | duzelt | sina <Avatars>
+                  | ciz <Avatars> <parca> <sayi> | montaj
+Gemini her sahne icin konuya ozel Python kodu (ve yedek olarak basit sahne verisi) yazar.
+Yazilan kod YALNIZCA gizli anahtarsiz islerde (onizle, sina, ciz) calistirilir.
+Kod hata verirse o sahne basit veriyle cizilir."""
+import sys, os, glob, json, math, random, re, signal, subprocess, time, base64, urllib.request, urllib.error
 import video
 
 PLACES = ("street", "room", "workshop", "field", "sea", "sky", "lab", "studio")
@@ -27,23 +30,28 @@ def ask(parts):
     key = os.environ["GEMINI_API_KEY"]; api = "https://generativelanguage.googleapis.com/v1beta/"
     def get(url, data=None):
         h = {"x-goog-api-key": key, "Content-Type": "application/json"}
-        return json.load(urllib.request.urlopen(urllib.request.Request(url, data, h), timeout=300))
-    found = []
-    for m in get(api + "models?pageSize=200")["models"]:
-        v = re.fullmatch(r"models/gemini-(\d+(?:\.\d+)?)-flash", m["name"])
-        if v and "generateContent" in m.get("supportedGenerationMethods", []): found.append((float(v.group(1)), m["name"]))
-    models = [n for _, n in sorted(found, reverse=True)] or ["models/gemini-flash-latest"]
+        return json.load(urllib.request.urlopen(urllib.request.Request(url, data, h), timeout=240))
+    full, lite = [], []
+    for i in range(5):
+        try:
+            for m in get(api + "models?pageSize=200")["models"]:
+                v = re.fullmatch(r"models/gemini-(\d+(?:\.\d+)?)-flash(-lite)?", m["name"])
+                if v and "generateContent" in m.get("supportedGenerationMethods", []):
+                    (lite if v.group(2) else full).append((float(v.group(1)), m["name"]))
+            break
+        except OSError as e: print("Model listesi alinamadi", e, flush=True); time.sleep(30)
+    models = [n for _, n in sorted(full, reverse=True)[:3] + sorted(lite, reverse=True)[:2]] or ["models/gemini-flash-latest"]
     body = json.dumps({"contents": [{"parts": parts}], "generationConfig": {"responseMimeType": "application/json"}}).encode()
-    for attempt in range(6):
-        model = models[min(attempt//2, len(models) - 1)]
+    for attempt in range(15):
+        model = models[attempt % len(models)]
         try:
             r = get(api + model + ":generateContent", body)
             out = json.loads(r["candidates"][0]["content"]["parts"][-1]["text"])
             if isinstance(out, dict): return out
-        except urllib.error.HTTPError as e: print("Gemini hatasi", model, e.code, e.read().decode()[:400], flush=True)
-        except (KeyError, IndexError, ValueError, TypeError, OSError) as e: print("Bozuk yanit", repr(e), flush=True)
-        time.sleep(30)
-    sys.exit("Gemini yanit vermedi")
+        except urllib.error.HTTPError as e: print("Gemini hatasi", model, e.code, e.read().decode()[:200], flush=True)
+        except (KeyError, IndexError, ValueError, TypeError, OSError) as e: print("Yanit alinamadi", model, repr(e), flush=True)
+        time.sleep(10 if (attempt + 1) % len(models) else min(60*((attempt + 1)//len(models)), 180))
+    sys.exit("Gemini su an cok yogun; 1-2 saat sonra tekrar calistirin")
 
 def web(url):
     return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "fizzlemind-shorts"}), timeout=180).read()
@@ -56,6 +64,7 @@ def catalog():
 def download(scenes, cat):
     """Sahnelerde istenen modelleri models/<id>/ altina indirir."""
     wanted = {p.get("asset") for s in scenes for p in items(s.get("parts"), 80) if p.get("shape") == "model"}
+    wanted |= {a for s in scenes if isinstance(s.get("assets"), list) for a in s["assets"][:12] if isinstance(a, str)}
     for aid in sorted(a for a in wanted if isinstance(a, str) and a in cat and re.fullmatch(r"\w+", a)):
         d = os.path.join("models", aid)
         if os.path.exists(os.path.join(d, "model.gltf")): continue
@@ -70,6 +79,53 @@ def download(scenes, cat):
             with open(os.path.join(d, "model.gltf"), "wb") as out: out.write(web(g["url"]))
             print("Model:", aid, flush=True)
         except Exception as e: print("Model alinamadi", aid, e, flush=True)
+
+# ---------------- sahne kodu ----------------
+API_DOC = """Write, for each scene, the Python source of `def build(k):` that creates a scene specific to its line.
+Available names: bpy, bmesh, math, random, Vector, Matrix, Euler, Quaternion. No imports, files or network.
+Helper k (Z is up, metres, ground z=0, camera on the -Y side):
+ k.place(name, night=False)  one of street room workshop field sea sky lab studio; call first (gives ground, walls, lights)
+ k.mat(kind, color=None)     kind: wood steel iron brass stone paint cloth glass glow leaf water skin; color (r,g,b) 0-1
+ k.box(pos,(sx,sy,sz),mat,rot=(0,0,0))  k.cyl(pos,radius,height,mat,rot)  k.sphere(pos,radius,mat)
+ k.cone(pos,radius,height,mat,rot)  k.torus(pos,diameter,thickness,mat,rot)  k.gear(pos,radius,width,mat,rot)
+ k.pipe(points,radius,mat)   smooth rod or cable through points       (all return a bpy object)
+ k.model(asset_id,pos,size)  ready realistic model; pos = bottom centre, size = longest side; may return None
+ k.person(sex,pos,turn,action)  realistic adult in modern business clothes; actions: """ + " ".join(ACTIONS) + """
+ k.light(pos,energy,size,color,look)   k.camera(start,end,look,lens)  (required)
+build may return update(u, t): u goes 0..1 over the scene, t is seconds. Move objects there; recompute from u every
+call, never accumulate. Keep it under 400 objects. You may build meshes with bmesh for better shapes.
+Quality: recognisable, detailed objects made of well-joined parts; clear motion showing what the line says; the subject
+fills the narrow vertical frame. No blood, injuries or disasters."""
+
+EXAMPLE = """def build(k):
+    k.place("studio")
+    steel, brass = k.mat("steel"), k.mat("brass")
+    k.box((0, 0.2, 1.4), (1.6, 0.1, 1.6), k.mat("wood"))
+    big = k.gear((-0.25, 0, 1.3), 0.45, 0.12, brass, (90, 0, 0))
+    small = k.gear((0.42, 0, 1.62), 0.3, 0.12, steel, (90, 0, 0))
+    k.pipe([(-0.25, -0.12, 1.3), (-0.25, 0.25, 1.3)], 0.05, steel)
+    k.pipe([(0.42, -0.12, 1.62), (0.42, 0.25, 1.62)], 0.05, steel)
+    k.camera((1.0, -4.2, 2.0), (0.3, -3.0, 1.6), (0.05, 0, 1.4), 55)
+    def update(u, t):
+        big.rotation_euler.y = u * 3.0
+        small.rotation_euler.y = -u * 4.5
+    return update"""
+
+def write_code(scenes, cat):
+    for start in range(0, len(scenes), 4):
+        group = scenes[start:start + 4]
+        lines = [{"i": start + j, "line": s["line"], "idea": {key: s.get(key) for key in ("place", "people", "camera")}} for j, s in enumerate(group)]
+        out = ask([{"text": f"""{API_DOC}
+Return JSON {{"scenes":[{{"i":index,"assets":[model ids used, from MODELS],"code":"def build(k): ..."}}]}}
+EXAMPLE:
+{EXAMPLE}
+MODELS: {" ".join(sorted(cat))}
+SCENES: {json.dumps(lines)}"""}])
+        for r in items(out.get("scenes"), 8):
+            i = int(num(r.get("i"), -1, -1, 99))
+            if start <= i < start + len(group) and isinstance(r.get("code"), str):
+                scenes[i]["code"] = r["code"]; scenes[i]["assets"] = r.get("assets")
+        print("Sahne kodu:", start + len(group), "/", len(scenes), flush=True)
 
 # ---------------- plan ----------------
 def rules(cat):
@@ -105,6 +161,7 @@ LINES: {json.dumps(meta['lines'])}"""}])
         print("Sahne sayisi tutmadi", len(scenes))
     else: sys.exit("Sahne plani uretilemedi")
     for s, l in zip(scenes, meta["lines"]): s["line"] = l["line"]
+    write_code(scenes, cat)
     download(scenes, cat)
     save(scenes)
     y = {k: meta.get(k, "") for k in ("title", "text", "kapak")}
@@ -114,40 +171,48 @@ LINES: {json.dumps(meta['lines'])}"""}])
 def save(scenes):
     with open("plan.json", "w", encoding="utf-8") as f: json.dump({"scenes": scenes}, f, indent=1)
 
-# ---------------- ornek kare kontrolu ----------------
-def kontrol(avatars, rounds=2):
-    """Her sahneden bir kare cizer, Gemini puanlar, zayif sahneleri yeniden yazar."""
+# ---------------- ornek kare ve duzeltme ----------------
+def onizle(avatars):
+    """Anahtarsiz is: her sahneden bir kare cizer, kod hatalarini onizleme/hatalar.json'a yazar."""
+    os.environ.update(ONIZLE="0.5", PCT="40", SAMPLES="8", KLASOR="onizleme")
+    ciz(avatars, 0, 1)
+
+def duzelt():
+    """Anahtarli is: kareleri ve hatalari Gemini'ye gosterir, zayif sahnelerin kodunu bir kez yeniletir.
+    Burada uretilen kodun hicbiri calistirilmaz."""
     cat = catalog()
-    for turn in range(rounds + 1):
-        scenes = json.load(open("plan.json", encoding="utf-8"))["scenes"]
-        env = dict(os.environ, ONIZLE="0.5", PCT="40", SAMPLES="8", KLASOR="onizleme")
-        subprocess.run([sys.executable, os.path.abspath(__file__), "ciz", avatars, "0", "1"], env=env, check=True)
-        frames = sorted(glob.glob("onizleme/f*.png"))
-        if len(frames) != len(scenes): sys.exit("Ornek kare sayisi tutmadi")
-        parts = [{"text": f"""You are a harsh art director. Below is one frame per scene of a vertical short. Score each 1-10:
-is the described thing recognisable, is it well framed and lit, nothing floating or intersecting, does it look
-professional. For every scene under 7 return a corrected scene. Return JSON
-{{"scores":[one integer per scene],"problems":["..."],"fixes":[{{"i":scene index from 0,"scene":{{...}}}}]}}
-{rules(cat)}"""}]
-        for i, (f, s) in enumerate(zip(frames, scenes)):
-            jpg = f[:-4] + ".jpg"
-            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", f, jpg], check=True)
-            parts.append({"text": f"SCENE {i}: {json.dumps(s)}"})
-            with open(jpg, "rb") as img: parts.append({"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(img.read()).decode()}})
-        review = ask(parts)
-        raw = review.get("scores") if isinstance(review.get("scores"), list) else []
-        scores = [num(x, 0, 0, 10) for x in raw][:len(scenes)]
-        if len(scores) != len(scenes): sys.exit("Kontrol puan veremedi")
-        avg = sum(scores)/len(scores)
-        print("Kontrol turu", turn + 1, "puanlar", scores, "ortalama", round(avg, 1), review.get("problems"), flush=True)
-        if min(scores) >= 7 or turn == rounds: break
-        for fix in items(review.get("fixes"), 40):
-            i = int(num(fix.get("i"), -1, -1, 99))
-            if 0 <= i < len(scenes) and scores[i] < 7 and isinstance(fix.get("scene"), dict):
-                scenes[i] = dict(fix["scene"], line=scenes[i]["line"])
-        download(scenes, cat); save(scenes)
-    if avg < num(os.environ.get("ESIK"), 6, 0, 10):
-        sys.exit(f"Goruntu kalitesi yetersiz (ortalama {avg:.1f}/10). Saatlerce cizim baslatilmadi. 'onizleme' dosyasini Claude'a gonderin.")
+    scenes = json.load(open("plan.json", encoding="utf-8"))["scenes"]
+    errors = json.load(open("onizleme/hatalar.json", encoding="utf-8"))
+    frames = sorted(glob.glob("onizleme/f*.png"))
+    if len(frames) != len(scenes): sys.exit("Ornek kare sayisi tutmadi")
+    parts = [{"text": f"""You are a harsh art director and Blender programmer. Below: for each scene its line, code, error
+(if the code crashed, the frame shows a simple fallback) and one rendered frame. Score each frame 1-10 (recognisable,
+well framed and lit, nothing floating, professional). Rewrite the code of the weakest or crashed scenes (score under 7,
+at most 8 scenes). Return JSON {{"scores":[one integer per scene],"fixes":[{{"i":index,"assets":[ids],"code":"def build(k): ..."}}]}}
+{API_DOC}
+MODELS: {" ".join(sorted(cat))}"""}]
+    for i, (f, sc) in enumerate(zip(frames, scenes)):
+        jpg = f[:-4] + ".jpg"
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", f, jpg], check=True)
+        parts.append({"text": f"SCENE {i}\nLINE: {sc['line']}\nERROR: {errors.get(str(i), 'none')}\nCODE:\n{sc.get('code', 'none')}"})
+        with open(jpg, "rb") as img: parts.append({"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(img.read()).decode()}})
+    review = ask(parts)
+    raw = review.get("scores") if isinstance(review.get("scores"), list) else []
+    scores = [num(x, 0, 0, 10) for x in raw][:len(scenes)]
+    print("Puanlar", scores, "hatali sahneler", sorted(errors), flush=True)
+    for fix in items(review.get("fixes"), 8):
+        i = int(num(fix.get("i"), -1, -1, 99))
+        if 0 <= i < len(scenes) and isinstance(fix.get("code"), str):
+            if str(i) not in errors and scenes[i].get("code"): scenes[i]["old_code"] = scenes[i]["code"]
+            scenes[i]["code"] = fix["code"]; scenes[i]["assets"] = fix.get("assets")
+    download(scenes, cat); save(scenes)
+    if scores and sum(scores)/len(scores) < num(os.environ.get("ESIK"), 4, 0, 10):
+        sys.exit("Goruntu kalitesi cok dusuk; cizim baslatilmadi. 'onizleme' dosyasini Claude'a gonderin.")
+
+def sina(avatars):
+    """Anahtarsiz is: cizimden once her sahne kodunu dener; bozuk olani eski koda ya da basit veriye dondurur."""
+    os.environ["SINA"] = "1"
+    ciz(avatars, 0, 1)
 
 # ---------------- video.py'nin ses/altyazi/montaj araclarini bu plana bagla ----------------
 def load():
@@ -161,7 +226,7 @@ def load():
 
 def ses():
     load()
-    if not os.path.exists("ham.wav"): video.tts()
+    if not os.path.exists("ham.wav"): video.tts(tries=10)   # yogunlukta 10 kez dener
     cut = "silenceremove=start_periods=1:start_threshold=-42dB:stop_periods=-1:stop_duration=0.35:stop_threshold=-42dB"
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", "ham.wav", "-af", cut, "ses.wav"], check=True)
     video.align()
@@ -424,6 +489,81 @@ def ciz(avatars, part, n):
             co.rotation_euler = (look - co.location).to_track_quat("-Z", "Y").to_euler()
         return frame
 
+    class Helper:
+        def __init__(self): self.cam, self.placed = None, False
+        def place(self, name, night=False): self.placed = True; place(name if name in PLACES else "studio", bool(night), 1)
+        def mat(self, kind, color=None): return mat(kind, color)
+        def _add(self, kind, pos, size, m, rot=(0, 0, 0)): return put(kind, pos, size, m, rot)
+        def box(self, pos, size, m, rot=(0, 0, 0)): return self._add("box", pos, size, m, rot)
+        def cyl(self, pos, radius, height, m, rot=(0, 0, 0)): return self._add("cylinder", pos, (2*radius, 2*radius, height), m, rot)
+        def sphere(self, pos, radius, m): return self._add("sphere", pos, (2*radius,)*3, m)
+        def cone(self, pos, radius, height, m, rot=(0, 0, 0)): return self._add("cone", pos, (2*radius, 2*radius, height), m, rot)
+        def torus(self, pos, diameter, thickness, m, rot=(0, 0, 0)): return self._add("torus", pos, (diameter, diameter, thickness), m, rot)
+        def gear(self, pos, radius, width, m, rot=(0, 0, 0)): return self._add("gear", pos, (2*radius, 2*radius, width), m, rot)
+        def pipe(self, points, radius, m): return shape("pipe", (2*radius, 0, 1), m, [list(p) for p in points])
+        def model(self, asset_id, pos=(0, 0, 0), size=1):
+            o = model({"asset": asset_id, "size": [size]})
+            if o is not None: o.location = pos
+            return o
+        def person(self, sex="m", pos=(0, 0, 0), turn=0, action="idle_neutral_01"):
+            self.people.append(person({"sex": sex, "pos": list(pos), "turn": turn, "action": action}, len(self.people)*3 + self.seed))
+        def light(self, pos, energy, size=1, color=(1, 1, 1), look=(0, 0, 1)): area(pos, energy, size, color, look)
+        def camera(self, start, end=None, look=(0, 0, 1.2), lens=45): self.cam = (V(start), V(end or start), V(look), lens)
+
+    def setup():
+        s = bpy.context.scene
+        s.render.engine = "CYCLES"; s.cycles.samples = int(os.environ.get("SAMPLES", "10")); s.cycles.use_denoising = True
+        s.cycles.max_bounces = 6; s.render.use_persistent_data = True
+        s.render.resolution_x, s.render.resolution_y = 720, 1280
+        s.render.resolution_percentage = int(os.environ.get("PCT", "100"))
+
+    def alarm(*_): raise TimeoutError("sahne kodu cok uzun surdu")
+    signal.signal(signal.SIGALRM, alarm)
+
+    def build_code(i, code):
+        bpy.ops.wm.read_factory_settings(use_empty=True); M.clear(); CLIPS.clear()
+        k = Helper(); k.people = []; k.seed = i
+        ns = {"bpy": bpy, "bmesh": bmesh, "math": math, "random": random.Random(i), "Vector": V, "Matrix": Matrix,
+              "Euler": Euler, "Quaternion": Quaternion}
+        signal.alarm(120)
+        try:
+            exec(code, ns)
+            update = ns["build"](k)
+            if not k.placed: k.place("studio")
+        finally: signal.alarm(0)
+        if k.cam is None: raise ValueError("k.camera cagrilmadi")
+        a, b, look, lens = k.cam
+        cam = bpy.data.cameras.new("cam"); co = obj(cam); bpy.context.scene.camera = co; cam.lens = num(lens, 45, 24, 85)
+        setup()
+        def frame(u, t):
+            for life in k.people: life(t)
+            if callable(update):
+                signal.alarm(30)
+                try: update(u, t)
+                finally: signal.alarm(0)
+            co.location = lerp(a, b, ease(u))
+            co.rotation_euler = (look - co.location).to_track_quat("-Z", "Y").to_euler()
+        return frame
+
+    errors = {}
+    def choose(i):
+        """Calisan ilk surumu kur: yeni kod, eski kod, basit veri."""
+        for key in ("code", "old_code"):
+            code = scenes[i].get(key)
+            if not isinstance(code, str): continue
+            try:
+                frame = build_code(i, code)
+                for u in (0, .25, .5, .75, 1): frame(u, u*3)
+                return frame
+            except (Exception, SystemExit) as e:
+                errors[str(i)] = repr(e)[:400]; print("Sahne", i, "kod hatasi:", errors[str(i)], flush=True)
+                scenes[i].pop(key)
+        return build(i)
+
+    if os.environ.get("SINA"):
+        for i in range(len(scenes)): choose(i)
+        save(scenes); return
+
     out = os.environ.get("KLASOR", "kareler"); os.makedirs(out, exist_ok=True)
     _, dur, shots = video.timing()
     ends = [s for s, _ in shots[1:]] + [dur]
@@ -433,16 +573,21 @@ def ciz(avatars, part, n):
     cur = None
     for f in frames:
         T = f/video.FPS; i = max(k for k in range(len(shots)) if T >= shots[k][0] - 1e-6)
-        if i != cur: cur = i; update = build(i)
-        update(min(1, (T - shots[i][0])/(ends[i] - shots[i][0])), T - shots[i][0])
+        if i != cur: cur = i; update = choose(i)
+        try: update(min(1, (T - shots[i][0])/(ends[i] - shots[i][0])), T - shots[i][0])
+        except Exception as e: print("Sahne", i, "hareket hatasi", repr(e)[:200], flush=True)
         bpy.context.scene.render.filepath = os.path.abspath(f"{out}/f{f:04d}.png")
         bpy.ops.render.render(write_still=True); print("kare", f, flush=True)
+    if os.environ.get("ONIZLE"):
+        with open(f"{out}/hatalar.json", "w", encoding="utf-8") as fh: json.dump(errors, fh)
 
 if __name__ == "__main__":
     cmd, args = sys.argv[1], sys.argv[2:]
     if cmd == "plan": plan(args[0] if args and args[0] else None)
     elif cmd == "ses": ses()
-    elif cmd == "kontrol": kontrol(args[0])
+    elif cmd == "onizle": onizle(args[0])
+    elif cmd == "duzelt": duzelt()
+    elif cmd == "sina": sina(args[0])
     elif cmd == "ciz": ciz(args[0], int(args[1]), int(args[2]))
     elif cmd == "montaj": load(); video.montaj()
     else: sys.exit("Bilinmeyen komut")
