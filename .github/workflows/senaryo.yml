@@ -6,7 +6,7 @@ on:
         description: "Konu alani (Ingilizce yaz veya oldugu gibi birak)"
         default: "inventions and engineering that changed everyday city life"
 permissions:
-  contents: read
+  contents: write
 jobs:
   senaryo:
     runs-on: ubuntu-latest
@@ -77,7 +77,7 @@ jobs:
           at most 12 words. Sentence 2 drops us into the most dramatic moment. Then: problem, idea, doubt, proof, consequence.
           The last line calls back to the opening question. Short spoken sentences. No 'did you know', no 'welcome back'.
           Use ONLY facts stated in the SOURCE. Never invent quotes, numbers or dates."""
-          shape = """Return JSON: {"title": "max 70 chars", "script": [{"line": "spoken sentence", "visual": "what the camera shows",
+          shape = """Return JSON: {"title": "max 70 chars", "description": "2 sentences, only facts from SOURCE", "script": [{"line": "spoken sentence", "visual": "what the camera shows",
           "evidence": "exact sentence copied from SOURCE, or empty if the line states no fact"}], "turkish": "Turkish translation of the whole script"}"""
           draft = ask(f"Write the script. {rules}\n{shape}\nHOOK IDEA: {idea['hook']}\nSOURCE:\n{text}")
 
@@ -107,11 +107,27 @@ jobs:
           if not passed:
               md += ["", "## Sorunlar"] + [f"- {p}" for p in review["problems"]]
           out = "\n".join(md)
+          slug = re.sub(r"[^a-z0-9]+", "-", idea["wikipedia"].lower()).strip("-")[:60] or "konu"
+          os.makedirs("senaryolar", exist_ok=True)
+          open(f"senaryolar/{slug}.md", "w", encoding="utf-8").write(out)
+          meta = {"konu": idea["wikipedia"], "gecti": passed, "title": draft["title"][:100],
+                  "text": f"{draft.get('description', '')}\n\nSource:\n{url}\n\n#Shorts #history #science",
+                  "lines": [{"line": l["line"], "visual": l["visual"]} for l in draft["script"]]}
+          json.dump(meta, open(f"senaryolar/{slug}.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+          if passed:   # gecmeyen konu tekrar denenebilsin
+              with open("konular.txt", "w", encoding="utf-8") as f:
+                  f.write(done.strip() + "\n" + idea["wikipedia"] + "\n")
           open("senaryo.md", "w", encoding="utf-8").write(out)
           with open(os.environ.get("GITHUB_STEP_SUMMARY", "ozet.md"), "a", encoding="utf-8") as f:
               f.write(out)
           PY
           python3 senaryo.py
+          rm senaryo.py
+          git config user.name "fizzlemind-bot"
+          git config user.email "fizzlemind-bot@users.noreply.github.com"
+          git add senaryolar
+          if [ -f konular.txt ]; then git add konular.txt; fi
+          git commit -m "Yeni senaryo" && git pull --rebase && git push
       - uses: actions/upload-artifact@v6
         with:
           name: senaryo

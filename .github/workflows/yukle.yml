@@ -23,6 +23,30 @@ jobs:
           ID=$(gh run list --workflow video.yml --status success --limit 1 --json databaseId -q '.[0].databaseId')
           test -n "$ID" || { echo "Once video calismasi yesil olmali"; exit 1; }
           gh run download "$ID" -n deneme-video
+      - name: Videoyu kontrol et (gecmezse yuklenmez)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          cat > kontrol.py <<'PY'
+          import json, os, re, subprocess, sys
+          info = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", "deneme.mp4"]))
+          v = [s for s in info["streams"] if s["codec_type"] == "video"]
+          a = [s for s in info["streams"] if s["codec_type"] == "audio"]
+          dur = float(info["format"]["duration"])
+          errors = []
+          if not v or v[0]["width"]*16 != v[0]["height"]*9: errors.append("goruntu 9:16 dikey degil")
+          if not a: errors.append("ses yok")
+          if not 20 <= dur <= 180: errors.append(f"sure uygun degil: {dur:.0f} sn")
+          if os.path.getsize("deneme.mp4") > 100_000_000: errors.append("dosya 100 MB'dan buyuk")
+          log = subprocess.run(["ffmpeg", "-i", "deneme.mp4", "-vf", "blackdetect=d=0.5:pix_th=0.03",
+                                "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True).stderr
+          black = sum(float(x) for x in re.findall(r"black_duration:([\d.]+)", log))
+          if black > 2: errors.append(f"{black:.1f} sn siyah goruntu")
+          vol = re.search(r"mean_volume: (-?[\d.]+|-inf) dB", log)
+          if a and (not vol or float(vol.group(1)) < -40): errors.append("ses cok kisik veya bos")
+          if errors: sys.exit("KONTROL BASARISIZ: " + "; ".join(errors))
+          print(f"Kontrol tamam: {dur:.1f} sn, siyah {black:.1f} sn")
+          PY
+          python3 kontrol.py
       - name: Buffer ile YouTube'a gonder
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
@@ -40,6 +64,11 @@ jobs:
           https://science.howstuffworks.com/science-vs-myth/everyday-myths/question730.htm
 
           #Shorts #history #NewYork"""
+
+          # Videoyla birlikte yayin.json geldiyse baslik ve aciklama oradan okunur
+          if os.path.exists("yayin.json"):
+              meta = json.load(open("yayin.json", encoding="utf-8"))
+              TITLE, TEXT = meta["title"][:100], meta["text"]
 
           KEY = os.environ["BUFFER_API_KEY"]
 
