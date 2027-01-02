@@ -1,0 +1,28 @@
+name: tekrar
+on:
+  schedule:
+    - cron: "30 */3 * * 1-6"     # 3 saatte bir bakar (Pzt-Cmt)
+  workflow_dispatch:
+permissions:
+  actions: write
+jobs:
+  bak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Son otomatik calisma basarisizsa yeniden dene
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          read -r ID SONUC DENEME TARIH < <(gh run list --workflow otomatik.yml --limit 1 \
+            --json databaseId,conclusion,attempt,createdAt \
+            -q '.[] | "\(.databaseId) \(.conclusion) \(.attempt) \(.createdAt)"') || true
+          [ "${SONUC:-}" = "failure" ] || { echo "Tekrar gerekmiyor"; exit 0; }
+          [ "$DENEME" -lt 3 ] || { echo "3 kez denendi, elle bakilmali"; exit 0; }
+          [ $(( $(date +%s) - $(date -d "$TARIH" +%s) )) -lt 86400 ] || { echo "Eski calisma"; exit 0; }
+          # yukleme asamasi tekrarlanmaz: ayni video iki kez paylasilabilir
+          if gh run view "$ID" --json jobs -q '.jobs[] | select(.conclusion=="failure") | .name' | grep -q '^yukle'; then
+            echo "Hata yukleme asamasinda; Buffer ve YouTube Studio'yu kontrol edin"; exit 0
+          fi
+          gh run rerun "$ID" --failed
