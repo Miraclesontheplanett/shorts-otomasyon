@@ -538,7 +538,7 @@ def ciz(avatars, part, n):
         a = vec(c.get("from"), (1.5, -6, 2)); b = vec(c.get("to"), a); look = V(vec(c.get("look"), (0, 0, 1.2)))
         cam.lens = num(c.get("lens"), 45, 24, 85)
         s.render.engine = "CYCLES"; s.cycles.samples = int(os.environ.get("SAMPLES", "10")); s.cycles.use_denoising = True
-        s.cycles.max_bounces = 6; s.render.use_persistent_data = True
+        s.cycles.max_bounces = 4; s.cycles.adaptive_threshold = .05; s.cycles.time_limit = 45; s.cycles.caustics_reflective = s.cycles.caustics_refractive = False; s.render.use_persistent_data = True
         s.render.resolution_x, s.render.resolution_y = 720, 1280
         s.render.resolution_percentage = int(os.environ.get("PCT", "100"))
         def frame(u, t):
@@ -579,7 +579,7 @@ def ciz(avatars, part, n):
     def setup():
         s = bpy.context.scene
         s.render.engine = "CYCLES"; s.cycles.samples = int(os.environ.get("SAMPLES", "10")); s.cycles.use_denoising = True
-        s.cycles.max_bounces = 6; s.render.use_persistent_data = True
+        s.cycles.max_bounces = 4; s.cycles.adaptive_threshold = .05; s.cycles.time_limit = 45; s.cycles.caustics_reflective = s.cycles.caustics_refractive = False; s.render.use_persistent_data = True
         s.render.resolution_x, s.render.resolution_y = 720, 1280
         s.render.resolution_percentage = int(os.environ.get("PCT", "100"))
 
