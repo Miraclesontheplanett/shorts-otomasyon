@@ -3,7 +3,29 @@ on: workflow_dispatch
 permissions:
   contents: read
 jobs:
+  ses:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.13"}
+      - env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q sherpa-onnx soundfile numpy
+          N=sherpa-onnx-zipformer-en-2023-04-01
+          curl -sSLf https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$N.tar.bz2 | tar xj
+          python video.py ses
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ses
+          path: |
+            ses.wav
+            zaman.json
   ciz:
+    needs: ses
     runs-on: ubuntu-latest
     timeout-minutes: 300
     strategy:
@@ -13,13 +35,15 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with: {python-version: "3.13"}
+      - uses: actions/download-artifact@v7
+        with: {name: ses}
       - run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libgl1 libegl1
           pip install -q bpy==5.3.1
           git clone -q --depth 1 --filter=blob:none --sparse https://github.com/microsoft/Microsoft-Rocketbox rb
           P=Assets/Avatars/Professions
-          git -C rb sparse-checkout set Assets/Avatars/Adults/Male_Adult_01 $P/Business_Male_01 $P/Business_Male_02 $P/Business_Male_03 $P/Business_Male_07 $P/Business_Female_01 $P/Business_Female_02
+          git -C rb sparse-checkout set $P/Business_Male_01 $P/Business_Male_02 $P/Business_Male_03 $P/Business_Male_07 $P/Business_Female_01 $P/Business_Female_02
       - run: python video.py ciz rb/Assets/Avatars ${{ matrix.parca }} 3
       - uses: actions/upload-artifact@v6
         with:
@@ -32,6 +56,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.13"}
+      - uses: actions/download-artifact@v7
+        with: {name: ses}
       - uses: actions/download-artifact@v7
         with:
           pattern: kareler-*
@@ -40,7 +68,8 @@ jobs:
       - run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
-          python3 video.py montaj
+          pip install -q numpy
+          python video.py montaj
       - uses: actions/upload-artifact@v6
         with:
           name: deneme-video
