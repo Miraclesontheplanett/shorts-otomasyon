@@ -10,7 +10,7 @@ permissions:
 jobs:
   senaryo:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - name: Konu sec, kaynaktan yaz, elestir, dogrula
@@ -26,33 +26,46 @@ jobs:
 
           def get(url, data=None, headers=None):
               h = {"User-Agent": "fizzlemind-shorts (github actions)", **(headers or {})}
-              return json.load(urllib.request.urlopen(urllib.request.Request(url, data, h), timeout=300))
+              return json.load(urllib.request.urlopen(urllib.request.Request(url, data, h), timeout=180))
 
           def models():
-              out = []
-              for m in get(API + "models?pageSize=200", headers={"x-goog-api-key": KEY})["models"]:
-                  n = m["name"]
-                  v = re.fullmatch(r"models/gemini-(\d+(?:\.\d+)?)-flash", n)
+              for i in range(5):
+                  try:
+                      found = get(API + "models?pageSize=200", headers={"x-goog-api-key": KEY})["models"]
+                      break
+                  except OSError as e:
+                      print("Model listesi alinamadi", e, flush=True)
+                      time.sleep(30)
+              else:
+                  return ["models/gemini-flash-latest"]
+              full, lite = [], []
+              for m in found:
+                  v = re.fullmatch(r"models/gemini-(\d+(?:\.\d+)?)-flash(-lite)?", m["name"])
                   if v and "generateContent" in m.get("supportedGenerationMethods", []):
-                      out.append((float(v.group(1)), n))
-              return [n for _, n in sorted(out, reverse=True)] or ["models/gemini-flash-latest"]
+                      (lite if v.group(2) else full).append((float(v.group(1)), m["name"]))
+              # once guclu modeller, hepsi mesgulse hafif model
+              out = [n for _, n in sorted(full, reverse=True)[:3]] + [n for _, n in sorted(lite, reverse=True)[:2]]
+              return out or ["models/gemini-flash-latest"]
 
           MODELS = models()
 
           def ask(prompt):
               body = json.dumps({"contents": [{"parts": [{"text": prompt}]}],
                                  "generationConfig": {"responseMimeType": "application/json"}}).encode()
-              for attempt in range(6):
-                  model = MODELS[min(attempt // 2, len(MODELS) - 1)]
+              for attempt in range(15):
+                  model = MODELS[attempt % len(MODELS)]
                   try:
                       r = get(API + model + ":generateContent", body, {"x-goog-api-key": KEY, "Content-Type": "application/json"})
                       return json.loads(r["candidates"][0]["content"]["parts"][-1]["text"])
                   except urllib.error.HTTPError as e:
-                      print("Gemini hatasi", model, e.code, e.read().decode()[:400], flush=True)
+                      print("Gemini hatasi", model, e.code, e.read().decode()[:200], flush=True)
+                  except OSError as e:          # zaman asimi, baglanti kopmasi
+                      print("Baglanti hatasi", model, repr(e), flush=True)
                   except (KeyError, IndexError, ValueError) as e:
-                      print("Bozuk yanit", repr(e), flush=True)
-                  time.sleep(30)
-              raise SystemExit("Gemini yanit vermedi")
+                      print("Bozuk yanit", model, repr(e), flush=True)
+                  # her model bir kez denendikce bekleme uzar
+                  time.sleep(10 if (attempt + 1) % len(MODELS) else min(60 * ((attempt + 1) // len(MODELS)), 180))
+              raise SystemExit("Gemini su an cok yogun; 1-2 saat sonra tekrar calistirin")
 
           def wiki(title):
               q = urllib.parse.urlencode({"action": "query", "format": "json", "redirects": 1, "titles": title,
