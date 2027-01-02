@@ -17,6 +17,7 @@ jobs:
           pip install -q sherpa-onnx soundfile numpy
           N=sherpa-onnx-zipformer-en-2023-04-01
           curl -sSLf https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$N.tar.bz2 | tar xj
+          python video.py doku
           python video.py ses
       - uses: actions/upload-artifact@v6
         with:
@@ -24,10 +25,12 @@ jobs:
           path: |
             ses.wav
             zaman.json
+            kalabalik*.wav
+            doku
   ciz:
     needs: ses
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 350
     strategy:
       matrix:
         parca: [0, 1, 2]
@@ -42,8 +45,7 @@ jobs:
           sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libgl1 libegl1
           pip install -q bpy==5.3.1
           git clone -q --depth 1 --filter=blob:none --sparse https://github.com/microsoft/Microsoft-Rocketbox rb
-          P=Assets/Avatars/Professions
-          git -C rb sparse-checkout set $P/Business_Male_01 $P/Business_Male_02 $P/Business_Male_03 $P/Business_Male_07 $P/Business_Female_01 $P/Business_Female_02
+          git -C rb sparse-checkout set --no-cone '/Assets/Avatars/Professions/Business_Male_01/' '/Assets/Avatars/Professions/Business_Male_02/' '/Assets/Avatars/Professions/Business_Male_03/' '/Assets/Avatars/Professions/Business_Male_04/' '/Assets/Avatars/Professions/Business_Male_05/' '/Assets/Avatars/Professions/Business_Male_06/' '/Assets/Avatars/Professions/Business_Male_07/' '/Assets/Avatars/Professions/Business_Female_01/' '/Assets/Avatars/Professions/Business_Female_02/' '/Assets/Animations/all_animations_max_motextr_static/m_idle_neutral_01.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/m_idle_look_around_01.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/m_idle_look_around_02.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/m_gestic_listen_excited_01.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/m_gestic_talk_neutral_01.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/m_idle_nervous_01.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/m_idle_nervous_02.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/m_idle_breathe_01.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/m_claphands_01.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/m_cheer_01.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/m_work_table.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/m_gestic_listen_sad_01.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/m_documents_check.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/m_gestic_talk_excited_01.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/m_wave_01.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/m_gestic_talk_relaxed_01.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/f_idle_neutral_01.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/f_idle_look_around_01.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/f_idle_look_around_02.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/f_gestic_listen_excited_01.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/f_gestic_talk_neutral_01.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/f_idle_nervous_01.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/f_idle_nervous_02.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/f_idle_breathe_01.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/f_claphands_01.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/f_cheer_01.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/f_work_table.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/f_gestic_listen_sad_01.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/f_documents_check.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/f_gestic_talk_excited_01.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/f_wave_01.max.fbx' '/Assets/Animations/all_animations_max_motextr_static/f_gestic_talk_relaxed_01.max.fbx'
       - run: python video.py ciz rb/Assets/Avatars ${{ matrix.parca }} 3
       - uses: actions/upload-artifact@v6
         with:
