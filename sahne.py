@@ -25,6 +25,9 @@ def vec(x, d=(0, 0, 0), lo=-60.0, hi=60.0):
     return tuple(num(v, d[i], lo, hi) for i, v in enumerate(x))
 def items(x, limit): return [i for i in x if isinstance(i, dict)][:limit] if isinstance(x, list) else []
 
+SFX = ("whoosh", "tick", "creak", "thud", "bell", "pop", "splash", "wind", "steam", "sparkle", "gears", "heartbeat")
+MOODS = ("curious", "tense", "triumph", "mystery", "playful")
+
 # ---------------- Gemini ve Poly Haven ----------------
 def ask(parts):
     key = os.environ["GEMINI_API_KEY"]; api = "https://generativelanguage.googleapis.com/v1beta/"
@@ -115,12 +118,14 @@ def write_code(scenes, cat):
     for start in range(0, len(scenes), 4):
         group = scenes[start:start + 4]
         lines = [{"i": start + j, "line": s["line"], "idea": {key: s.get(key) for key in ("place", "people", "camera")}} for j, s in enumerate(group)]
-        out = ask([{"text": f"""{API_DOC}
+        try: out = ask([{"text": f"""{API_DOC}
 Return JSON {{"scenes":[{{"i":index,"assets":[model ids used, from MODELS],"code":"def build(k): ..."}}]}}
 EXAMPLE:
 {EXAMPLE}
 MODELS: {" ".join(sorted(cat))}
 SCENES: {json.dumps(lines)}"""}])
+        except SystemExit as e:
+            print("Sahne kodu alinamadi, bu sahneler basit cizilecek:", e, flush=True); continue
         for r in items(out.get("scenes"), 8):
             i = int(num(r.get("i"), -1, -1, 99))
             if start <= i < start + len(group) and isinstance(r.get("code"), str):
@@ -130,7 +135,7 @@ SCENES: {json.dumps(lines)}"""}])
 # ---------------- plan ----------------
 def rules(cat):
     names = " ".join(sorted(cat))
-    return f"""Scene format: {{"place":one of {PLACES},"night":false,"label":"max 24 chars or empty","mood":"curious|tense|triumph",
+    return f"""Scene format: {{"place":one of {PLACES},"night":false,"label":"max 24 chars or empty","mood":one of {MOODS},"sfx":[[u,one of {SFX}]] (0-3 sounds matching what happens at moment u, 0 to 1),
 "people":[{{"sex":"m|f","pos":[x,y,0],"turn":degrees,"action":one of {ACTIONS}}}],
 "parts":[{{"shape":"model","asset":"id from MODELS","pos":[x,y,z of the model's bottom centre],"size":[longest side in metres,0,0],"rot":[deg,deg,deg],"move":[[u,[dx,dy,dz]],...],"spin":turns}},
 {{"shape":one of {SHAPES},"pos":[x,y,z of centre],"size":[sx,sy,sz],"rot":[deg,deg,deg],"mat":one of {tuple(COLORS)},"color":[r,g,b] 0-1 optional,
@@ -196,7 +201,10 @@ MODELS: {" ".join(sorted(cat))}"""}]
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", f, jpg], check=True)
         parts.append({"text": f"SCENE {i}\nLINE: {sc['line']}\nERROR: {errors.get(str(i), 'none')}\nCODE:\n{sc.get('code', 'none')}"})
         with open(jpg, "rb") as img: parts.append({"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(img.read()).decode()}})
-    review = ask(parts)
+    try: review = ask(parts)
+    except SystemExit as e:
+        print("Gorsel kontrol yapilamadi, mevcut sahnelerle devam:", e, flush=True)
+        save(scenes); return
     raw = review.get("scores") if isinstance(review.get("scores"), list) else []
     scores = [num(x, 0, 0, 10) for x in raw][:len(scenes)]
     print("Puanlar", scores, "hatali sahneler", sorted(errors), flush=True)
@@ -221,7 +229,7 @@ def load():
     video.SCRIPT = "\n".join(f"[s{i}] {clean(s['line'])}" for i, s in enumerate(sc))
     video.LABELS = {f"s{i}": clean(s["label"])[:24].upper() for i, s in enumerate(sc) if s.get("label")}
     video.STYLE = "warm, energetic storyteller; brisk pace, short pauses, curious opening, confident ending"
-    video.muzik = lambda dur, st: muzik(dur, st, [s.get("mood") for s in sc])
+    video.muzik = lambda dur, st: muzik(dur, st, sc)
     return sc
 
 def ses():
@@ -231,7 +239,7 @@ def ses():
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", "ham.wav", "-af", cut, "ses.wav"], check=True)
     video.align()
 
-def muzik(dur, st, moods):
+def muzik(dur, st, scenes):
     import numpy as np, wave
     SR = 44100; out = np.zeros(int(SR*dur)); rnd = random.Random(video.SCRIPT)
     root = rnd.choice((43, 45, 47, 48, 50))
@@ -243,20 +251,55 @@ def muzik(dur, st, moods):
         x = sum(np.sin(2*np.pi*440*2**((m - 69)/12)*k*t)/k**2 for k in (1, 2, 3))
         env = np.exp(-t*decay)*np.minimum(1, t/0.005) if decay else np.minimum(1, t/0.5)*np.minimum(1, (d - t)/0.5)
         return x*vol*env
-    styles = {"curious": ((0, 5, -2, 3), (0, 4, 7), .4), "tense": ((0, 1, 0, -1), (0, 3, 7), .25), "triumph": ((3, 10, 5, 0), (0, 4, 7), .3)}
+    styles = {"curious": ((0, 5, -2, 3), (0, 4, 7), .4), "tense": ((0, 1, 0, -1), (0, 3, 7), .25), "triumph": ((3, 10, 5, 0), (0, 4, 7), .3),
+              "mystery": ((0, -4, 1, -5), (0, 3, 6), .55), "playful": ((0, 7, 9, 5), (0, 4, 7), .2)}
     for i, (a, _) in enumerate(st):
         b = st[i+1][0] if i + 1 < len(st) else dur
-        prog, chord, step = styles.get(moods[i], styles["curious"])
+        prog, chord, step = styles.get(str(scenes[i].get("mood")), styles["curious"])
         base = root + prog[i % 4]
         for n in chord: add(a, tone(base + 12 + n, b - a + 0.4, 0.028, 0))
         for k in range(int((b - a)/step)): add(a + k*step, tone(base + 12 + rnd.choice(chord), 0.4, 0.08, 9))
         if i:
             t = np.arange(int(.22*SR))/SR
             add(a - .22, np.convolve([rnd.uniform(-1, 1) for _ in t], np.ones(12)/12, "same")*0.1*(t/.22)**3)
+    for i, (a, _) in enumerate(st):
+        b = st[i+1][0] if i + 1 < len(st) else dur
+        cues = scenes[i].get("sfx")
+        for c in (cues if isinstance(cues, list) else [])[:3]:
+            if isinstance(c, list) and len(c) == 2 and c[1] in SFX:
+                add(a + num(c[0], 0, 0, .95)*(b - a), efekt(c[1], SR, rnd))
     out *= np.minimum(1, (dur - np.arange(len(out))/SR)/1.5)
     out /= max(1.0, np.abs(out).max()/0.8)
     with wave.open("muzik.wav", "wb") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((out*32767).astype(np.int16).tobytes())
+
+def efekt(name, SR, rnd):
+    """Kodla uretilen ses efekti (lisans gerektirmez)."""
+    import numpy as np
+    gen = np.random.default_rng(rnd.randrange(10**9))
+    t = lambda d: np.arange(int(d*SR))/SR
+    sin = lambda f, x: np.sin(2*np.pi*f*x)
+    noise = lambda d, k: np.convolve(gen.uniform(-1, 1, int(d*SR)), np.ones(k)/k, "same")
+    def hits(d, times, one):
+        x = np.zeros(int(d*SR))
+        for at in times:
+            i = int(at*SR); n = min(len(one), len(x) - i); x[i:i+n] += one[:n]
+        return x
+    click = noise(.03, 3)*np.exp(-t(.03)*180)
+    if name == "whoosh": x = noise(.6, 14)*np.sin(np.pi*t(.6)/.6)**2*.9
+    elif name == "tick": x = hits(.8, (0, .25, .5, .75), click)*.5
+    elif name == "gears": x = hits(1.4, [i*.09 for i in range(15)], click)*.35
+    elif name == "creak":
+        u = t(.9); x = np.sign(sin(1, np.cumsum(70 + 40*sin(1.7, u))/SR))*(.5 + .5*sin(23, u))*np.sin(np.pi*u/.9)*.09
+    elif name == "thud": x = (sin(62, t(.5)) + .4*noise(.5, 60))*np.exp(-t(.5)*11)*.5
+    elif name == "heartbeat": x = hits(1.4, (0, .22, .9, 1.12), sin(55, t(.18))*np.exp(-t(.18)*22))*.5
+    elif name == "bell": x = sum(sin(880*m, t(1.6))/(j + 1) for j, m in enumerate((1, 2.01, 2.99, 4.2)))*np.exp(-t(1.6)*3)*.09
+    elif name == "pop": x = np.sin(2*np.pi*np.cumsum(300 + 5000*t(.09))/SR)*np.exp(-t(.09)*35)*.3
+    elif name == "splash": x = noise(.9, 4)*np.exp(-t(.9)*5)*np.minimum(1, t(.9)/.02)*.4
+    elif name == "wind": x = noise(2.0, 45)*(1 + .5*sin(.8, t(2.0)))*np.sin(np.pi*t(2.0)/2.0)*.9
+    elif name == "steam": x = (gen.uniform(-1, 1, int(1.2*SR)) - noise(1.2, 6))*np.sin(np.pi*t(1.2)/1.2)*.1
+    else: x = hits(1.0, [i*.08 for i in range(8)], sin(2400, t(.25))*np.exp(-t(.25)*20) + sin(3600, t(.25))*np.exp(-t(.25)*25))*.07
+    return x
 
 # ---------------- cizim ----------------
 def ciz(avatars, part, n):
