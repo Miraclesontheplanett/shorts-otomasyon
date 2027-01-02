@@ -1,0 +1,121 @@
+name: konu-video
+on:
+  workflow_dispatch:
+    inputs:
+      senaryo:
+        description: "Ornek: senaryolar/dosya.json (bos = en yeni senaryo)"
+        default: ""
+permissions:
+  contents: read
+jobs:
+  ses:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.13"}
+      - env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SENARYO: ${{ inputs.senaryo }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q sherpa-onnx soundfile numpy
+          sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libgl1 libegl1
+          pip install -q bpy==5.3.1
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/microsoft/Microsoft-Rocketbox rb
+          A=/Assets/Animations/all_animations_max_motextr_static
+          P=()
+          for i in 01 02 03 04 05 06; do P+=("/Assets/Avatars/Professions/Business_Male_$i/"); done
+          for i in 01 02; do P+=("/Assets/Avatars/Professions/Business_Female_$i/"); done
+          for s in m f; do
+            for a in idle_neutral_01 idle_look_around_01 gestic_talk_neutral_01 gestic_talk_excited_01 gestic_listen_excited_01 gestic_listen_sad_01 idle_nervous_01 cheer_01 claphands_01 work_table documents_check wave_01; do
+              P+=("$A/${s}_$a.max.fbx")
+            done
+          done
+          git -C rb sparse-checkout set --no-cone "${P[@]}"
+          N=sherpa-onnx-zipformer-en-2023-04-01
+          curl -sSLf https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$N.tar.bz2 | tar xj
+          python sahne.py plan "$SENARYO"
+          python video.py doku
+          python sahne.py ses
+          python sahne.py kontrol rb/Assets/Avatars
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ses
+          path: |
+            ses.wav
+            zaman.json
+            plan.json
+            yayin.json
+            doku
+            models
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: onizleme
+          path: |
+            onizleme/*.jpg
+            plan.json
+          if-no-files-found: ignore
+  ciz:
+    needs: ses
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      matrix:
+        parca: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.13"}
+      - uses: actions/download-artifact@v7
+        with: {name: ses}
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libgl1 libegl1
+          pip install -q bpy==5.3.1
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/microsoft/Microsoft-Rocketbox rb
+          A=/Assets/Animations/all_animations_max_motextr_static
+          P=()
+          for i in 01 02 03 04 05 06; do P+=("/Assets/Avatars/Professions/Business_Male_$i/"); done
+          for i in 01 02; do P+=("/Assets/Avatars/Professions/Business_Female_$i/"); done
+          for s in m f; do
+            for a in idle_neutral_01 idle_look_around_01 gestic_talk_neutral_01 gestic_talk_excited_01 gestic_listen_excited_01 gestic_listen_sad_01 idle_nervous_01 cheer_01 claphands_01 work_table documents_check wave_01; do
+              P+=("$A/${s}_$a.max.fbx")
+            done
+          done
+          git -C rb sparse-checkout set --no-cone "${P[@]}"
+      - run: python sahne.py ciz rb/Assets/Avatars ${{ matrix.parca }} 3
+      - uses: actions/upload-artifact@v6
+        with:
+          name: kareler-${{ matrix.parca }}
+          path: kareler
+          retention-days: 3
+  montaj:
+    needs: ciz
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.13"}
+      - uses: actions/download-artifact@v7
+        with: {name: ses}
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: kareler-*
+          path: kareler
+          merge-multiple: true
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          pip install -q numpy
+          python sahne.py montaj
+      - uses: actions/upload-artifact@v6
+        with:
+          name: deneme-video
+          path: |
+            deneme.mp4
+            yayin.json

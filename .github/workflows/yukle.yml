@@ -2,6 +2,11 @@ name: yukle
 on:
   workflow_dispatch:
     inputs:
+      kaynak:
+        description: "konu-video = yeni konu, video = Otis"
+        type: choice
+        options: [konu-video.yml, video.yml]
+        default: konu-video.yml
       gizlilik:
         description: "private = gizli (ilk deneme icin)"
         type: choice
@@ -19,9 +24,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          KAYNAK: ${{ inputs.kaynak }}
         run: |
-          ID=$(gh run list --workflow video.yml --status success --limit 1 --json databaseId -q '.[0].databaseId')
-          test -n "$ID" || { echo "Once video calismasi yesil olmali"; exit 1; }
+          ID=$(gh run list --workflow "$KAYNAK" --status success --limit 1 --json databaseId -q '.[0].databaseId')
+          test -n "$ID" || { echo "Once $KAYNAK calismasi yesil olmali"; exit 1; }
           gh run download "$ID" -n deneme-video
       - name: Videoyu kontrol et (gecmezse yuklenmez)
         run: |
