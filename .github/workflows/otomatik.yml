@@ -1,0 +1,31 @@
+name: otomatik
+on:
+  schedule:
+    - cron: "0 9 * * 1,3,5"     # Pazartesi, Carsamba, Cuma 12:00 TSI
+  workflow_dispatch:
+concurrency:
+  group: otomatik
+jobs:
+  senaryo:
+    uses: ./.github/workflows/senaryo.yml
+    permissions:
+      contents: write
+    secrets: inherit
+  video:
+    needs: senaryo
+    uses: ./.github/workflows/konu-video.yml
+    permissions:
+      contents: read
+    with:
+      senaryo: ${{ needs.senaryo.outputs.dosya }}
+    secrets: inherit
+  yukle:
+    needs: video
+    uses: ./.github/workflows/yukle.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      ayni: true
+      gizlilik: ${{ vars.GIZLILIK || 'private' }}
+    secrets: inherit

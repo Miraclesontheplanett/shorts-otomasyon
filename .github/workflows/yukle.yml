@@ -12,6 +12,17 @@ on:
         type: choice
         options: [private, unlisted, public]
         default: private
+  workflow_call:
+    inputs:
+      ayni:
+        type: boolean
+        default: false
+      kaynak:
+        type: string
+        default: "konu-video.yml"
+      gizlilik:
+        type: string
+        default: "private"
 permissions:
   contents: read
   actions: read
@@ -20,7 +31,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - uses: actions/download-artifact@v7
+        if: ${{ inputs.ayni }}
+        with: {name: deneme-video}
       - name: Son biten videoyu al
+        if: ${{ !inputs.ayni }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -52,7 +67,7 @@ jobs:
           if errors: sys.exit("KONTROL BASARISIZ: " + "; ".join(errors))
           print(f"Kontrol tamam: {dur:.1f} sn, siyah {black:.1f} sn")
           PY
-          python3 kontrol.py
+          python3 -I kontrol.py
       - name: Buffer ile YouTube'a gonder
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
@@ -139,4 +154,4 @@ jobs:
               if p["status"] == "error":
                   raise SystemExit("YouTube'a gonderilemedi: " + str(p.get("error")))
           PY
-          python3 yukle.py
+          python3 -I yukle.py

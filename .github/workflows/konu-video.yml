@@ -5,15 +5,20 @@ on:
       senaryo:
         description: "Ornek: senaryolar/dosya.json (bos = en yeni senaryo)"
         default: ""
+  workflow_call:
+    inputs:
+      senaryo:
+        type: string
+        default: ""
 permissions:
   contents: read
 jobs:
   ses:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v5
-        with: {fetch-depth: 0}
+        with: {fetch-depth: 0, ref: "${{ github.ref_name }}", persist-credentials: false}
       - uses: actions/setup-python@v6
         with: {python-version: "3.13"}
       - env:
@@ -40,7 +45,6 @@ jobs:
           python sahne.py plan "$SENARYO"
           python video.py doku
           python sahne.py ses
-          python sahne.py kontrol rb/Assets/Avatars
       - uses: actions/upload-artifact@v6
         with:
           name: ses
@@ -51,23 +55,13 @@ jobs:
             yayin.json
             doku
             models
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: onizleme
-          path: |
-            onizleme/*.jpg
-            plan.json
-          if-no-files-found: ignore
-  ciz:
+  onizle:          # Gemini'nin yazdigi kod calisir: gizli anahtar YOK
     needs: ses
     runs-on: ubuntu-latest
-    timeout-minutes: 350
-    strategy:
-      matrix:
-        parca: [0, 1, 2]
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
+        with: {persist-credentials: false}
       - uses: actions/setup-python@v6
         with: {python-version: "3.13"}
       - uses: actions/download-artifact@v7
@@ -87,6 +81,69 @@ jobs:
             done
           done
           git -C rb sparse-checkout set --no-cone "${P[@]}"
+      - run: python sahne.py onizle rb/Assets/Avatars
+      - uses: actions/upload-artifact@v6
+        with:
+          name: onizleme
+          path: onizleme
+  duzelt:          # anahtar var: yazilan kod burada CALISTIRILMAZ
+    needs: onizle
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.13"}
+      - uses: actions/download-artifact@v7
+        with: {name: ses, path: ses-dosyalari}
+      - uses: actions/download-artifact@v7
+        with: {name: onizleme, path: onizleme}
+      - env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          cp ses-dosyalari/plan.json .
+          python sahne.py duzelt
+      - uses: actions/upload-artifact@v6
+        with:
+          name: plan
+          path: |
+            plan.json
+            models
+          if-no-files-found: error
+  ciz:
+    needs: [ses, duzelt]
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      matrix:
+        parca: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.13"}
+      - uses: actions/download-artifact@v7
+        with: {name: ses}
+      - uses: actions/download-artifact@v7
+        with: {name: plan}
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libgl1 libegl1
+          pip install -q bpy==5.3.1
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/microsoft/Microsoft-Rocketbox rb
+          A=/Assets/Animations/all_animations_max_motextr_static
+          P=()
+          for i in 01 02 03 04 05 06; do P+=("/Assets/Avatars/Professions/Business_Male_$i/"); done
+          for i in 01 02; do P+=("/Assets/Avatars/Professions/Business_Female_$i/"); done
+          for s in m f; do
+            for a in idle_neutral_01 idle_look_around_01 gestic_talk_neutral_01 gestic_talk_excited_01 gestic_listen_excited_01 gestic_listen_sad_01 idle_nervous_01 cheer_01 claphands_01 work_table documents_check wave_01; do
+              P+=("$A/${s}_$a.max.fbx")
+            done
+          done
+          git -C rb sparse-checkout set --no-cone "${P[@]}"
+      - run: python sahne.py sina rb/Assets/Avatars
       - run: python sahne.py ciz rb/Assets/Avatars ${{ matrix.parca }} 3
       - uses: actions/upload-artifact@v6
         with:
@@ -94,7 +151,7 @@ jobs:
           path: kareler
           retention-days: 3
   montaj:
-    needs: ciz
+    needs: [ciz, duzelt]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -103,6 +160,8 @@ jobs:
         with: {python-version: "3.13"}
       - uses: actions/download-artifact@v7
         with: {name: ses}
+      - uses: actions/download-artifact@v7
+        with: {name: plan}
       - uses: actions/download-artifact@v7
         with:
           pattern: kareler-*
