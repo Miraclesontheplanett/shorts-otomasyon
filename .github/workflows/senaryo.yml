@@ -1,0 +1,118 @@
+name: senaryo
+on:
+  workflow_dispatch:
+    inputs:
+      alan:
+        description: "Konu alani (Ingilizce yaz veya oldugu gibi birak)"
+        default: "inventions and engineering that changed everyday city life"
+permissions:
+  contents: read
+jobs:
+  senaryo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Konu sec, kaynaktan yaz, elestir, dogrula
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ALAN: ${{ inputs.alan }}
+        run: |
+          cat > senaryo.py <<'PY'
+          import json, os, re, time, urllib.request, urllib.parse, urllib.error
+
+          API = "https://generativelanguage.googleapis.com/v1beta/"
+          KEY = os.environ["GEMINI_API_KEY"]
+
+          def get(url, data=None, headers=None):
+              h = {"User-Agent": "fizzlemind-shorts (github actions)", **(headers or {})}
+              return json.load(urllib.request.urlopen(urllib.request.Request(url, data, h), timeout=300))
+
+          def models():
+              out = []
+              for m in get(API + "models?pageSize=200", headers={"x-goog-api-key": KEY})["models"]:
+                  n = m["name"]
+                  v = re.fullmatch(r"models/gemini-(\d+(?:\.\d+)?)-flash", n)
+                  if v and "generateContent" in m.get("supportedGenerationMethods", []):
+                      out.append((float(v.group(1)), n))
+              return [n for _, n in sorted(out, reverse=True)] or ["models/gemini-flash-latest"]
+
+          MODELS = models()
+
+          def ask(prompt):
+              body = json.dumps({"contents": [{"parts": [{"text": prompt}]}],
+                                 "generationConfig": {"responseMimeType": "application/json"}}).encode()
+              for attempt in range(6):
+                  model = MODELS[min(attempt // 2, len(MODELS) - 1)]
+                  try:
+                      r = get(API + model + ":generateContent", body, {"x-goog-api-key": KEY, "Content-Type": "application/json"})
+                      return json.loads(r["candidates"][0]["content"]["parts"][-1]["text"])
+                  except urllib.error.HTTPError as e:
+                      print("Gemini hatasi", model, e.code, e.read().decode()[:400], flush=True)
+                  except (KeyError, IndexError, ValueError) as e:
+                      print("Bozuk yanit", repr(e), flush=True)
+                  time.sleep(30)
+              raise SystemExit("Gemini yanit vermedi")
+
+          def wiki(title):
+              q = urllib.parse.urlencode({"action": "query", "format": "json", "redirects": 1, "titles": title,
+                                          "prop": "extracts|info", "explaintext": 1, "inprop": "url"})
+              page = next(iter(get("https://en.wikipedia.org/w/api.php?" + q)["query"]["pages"].values()))
+              return page.get("extract", "")[:30000], page.get("fullurl")
+
+          done = open("konular.txt", encoding="utf-8").read() if os.path.exists("konular.txt") else "Elisha Otis"
+          ideas = ask(f"""Suggest 6 true stories for a 60 second YouTube Short in the area: {os.environ['ALAN']}.
+          Each needs a surprising question, one human protagonist, one dramatic moment and a visible mechanism that can be
+          animated in 3D. No violence, injury, disasters, dangerous stunts viewers could copy, or living people.
+          Already used, do not repeat: {done}
+          Return JSON: [{{"wikipedia": "exact English article title", "hook": "...", "score": 1-10}}]""")
+          for idea in sorted(ideas, key=lambda x: -x.get("score", 0)):
+              text, url = wiki(idea["wikipedia"])
+              if len(text) > 3000:
+                  break
+          else:
+              raise SystemExit("Uygun kaynak bulunamadi")
+
+          rules = """Rules: 140-170 English words. Sentence 1 is a curiosity question about something the viewer sees today,
+          at most 12 words. Sentence 2 drops us into the most dramatic moment. Then: problem, idea, doubt, proof, consequence.
+          The last line calls back to the opening question. Short spoken sentences. No 'did you know', no 'welcome back'.
+          Use ONLY facts stated in the SOURCE. Never invent quotes, numbers or dates."""
+          shape = """Return JSON: {"title": "max 70 chars", "script": [{"line": "spoken sentence", "visual": "what the camera shows",
+          "evidence": "exact sentence copied from SOURCE, or empty if the line states no fact"}], "turkish": "Turkish translation of the whole script"}"""
+          draft = ask(f"Write the script. {rules}\n{shape}\nHOOK IDEA: {idea['hook']}\nSOURCE:\n{text}")
+
+          norm = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())
+          for round_ in range(3):
+              bad = [l["line"] for l in draft["script"] if l.get("evidence") and norm(l["evidence"]) not in norm(text)]
+              review = ask(f"""You are a harsh editor and fact checker. Score the script from 1 to 10 on hook, pace, story and accuracy.
+          List every claim not supported by SOURCE. {rules}
+          Lines whose evidence was not found in SOURCE: {json.dumps(bad)}
+          Return JSON: {{"scores": {{"hook": 0, "pace": 0, "story": 0, "accuracy": 0}}, "problems": ["..."]}}
+          SCRIPT: {json.dumps(draft)}
+          SOURCE:
+          {text}""")
+              scores = review["scores"]
+              print("Tur", round_ + 1, scores, "dogrulanamayan satir:", len(bad), flush=True)
+              passed = not bad and min(scores.values()) >= 8
+              if passed or round_ == 2:
+                  break
+              draft = ask(f"Rewrite to fix these problems: {json.dumps(review['problems'])} {json.dumps(bad)}\n{rules}\n{shape}\n"
+                          f"SCRIPT: {json.dumps(draft)}\nSOURCE:\n{text}")
+
+          md = [f"# {draft['title']}", "",
+                "SONUC: " + ("kalite kontrolunden gecti" if passed else "DIKKAT: kontrolden gecemedi, kullanmadan once Claude'a kontrol ettir"),
+                f"Puanlar: {scores}", f"Kaynak: {url}", "", "## Metin ve sahneler"]
+          md += [f"{i}. {l['line']}\n   - Sahne: {l['visual']}\n   - Kanit: {l.get('evidence', '')}" for i, l in enumerate(draft["script"], 1)]
+          md += ["", "## Turkce", draft["turkish"]]
+          if not passed:
+              md += ["", "## Sorunlar"] + [f"- {p}" for p in review["problems"]]
+          out = "\n".join(md)
+          open("senaryo.md", "w", encoding="utf-8").write(out)
+          with open(os.environ.get("GITHUB_STEP_SUMMARY", "ozet.md"), "a", encoding="utf-8") as f:
+              f.write(out)
+          PY
+          python3 senaryo.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: senaryo
+          path: senaryo.md
